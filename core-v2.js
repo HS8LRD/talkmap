@@ -10,7 +10,12 @@
     return;
   }
 
-  const { DEFAULT_CONFIG, haversine, loadWorldRings, createStore, connectHose } = svc;
+  const { LS, DEFAULT_CONFIG, lsGet, lsSet, haversine, loadWorldRings, createStore, connectHose } = svc;
+
+  const AVAILABLE_LAYOUTS = [
+    'world-map-v2',
+    'world-map'
+  ];
 
   async function mountLayout(hostEl, layoutName, api) {
     const [themeCss, layoutHtml] = await Promise.all([
@@ -60,20 +65,79 @@
     const hostEl = document.getElementById('tmHost');
     if (!hostEl) return;
 
+    const layouts = (Array.isArray(cfg.layouts) && cfg.layouts.length)
+      ? cfg.layouts
+      : AVAILABLE_LAYOUTS;
+
+    const params = new URLSearchParams(window.location.search);
+    const queryLayout = params.get('layout');
+    const savedLayout = lsGet(LS.layout, '');
+    let currentLayout = queryLayout || savedLayout || 'world-map-v2';
+    if (!layouts.includes(currentLayout)) {
+      layouts.unshift(currentLayout);
+    }
+
     const store = createStore(cfg);
     hostEl.setAttribute('data-theme', store.getSnapshot().theme);
 
-    const params = new URLSearchParams(window.location.search);
-    const layoutName = params.get('layout') || 'world-map-v2';
+    let api = null;
 
-    const api = {
-      getState: () => store.getSnapshot(),
-      onUpdate: (fn) => store.subscribe(fn),
+    function getSnapshotWithLayout() {
+      return {
+        ...store.getSnapshot(),
+        layout: currentLayout,
+        layouts: layouts.slice()
+      };
+    }
+
+    const listeners = new Set();
+    let switchingLayout = false;
+
+    function notifyAll() {
+      const snap = getSnapshotWithLayout();
+      listeners.forEach(fn => {
+        try { fn(snap); } catch (e) { console.error(e); }
+      });
+    }
+
+    store.subscribe(() => {
+      if (!switchingLayout) notifyAll();
+    });
+
+    async function setLayout(nextLayout) {
+      const clean = String(nextLayout || '').trim();
+      if (!clean || clean === currentLayout) return false;
+      switchingLayout = true;
+      try {
+        await mountLayout(hostEl, clean, api);
+        currentLayout = clean;
+        lsSet(LS.layout, clean);
+        notifyAll();
+        return true;
+      } catch (err) {
+        console.error('TalkMap v2 layout switch failed:', err);
+        return false;
+      } finally {
+        switchingLayout = false;
+      }
+    }
+
+    api = {
+      getState: () => getSnapshotWithLayout(),
+      onUpdate: (fn) => {
+        listeners.add(fn);
+        fn(getSnapshotWithLayout());
+        return () => listeners.delete(fn);
+      },
       setPrimaryTg: (tg, opts) => store.setPrimaryTg(tg, opts),
       toggleSecondaryTg: (tg) => store.toggleSecondaryTg(tg),
+      setSecondaryTgs: (list) => {
+        if (typeof store.setSecondaryTgs === 'function') store.setSecondaryTgs(list);
+      },
       updateChannel: (index, tg, label) => store.updateChannel(index, tg, label),
       setHomeGrid: (grid) => store.setHomeGrid(grid),
       setMyCallsign: (cs) => store.setMyCallsign(cs),
+      setLayout,
       setTheme: (name) => store.setTheme(name, hostEl),
       loadWorldRings: () => loadWorldRings(cfg.worldAtlasUrl),
       haversine,
@@ -105,7 +169,9 @@
       }
     };
 
-    await mountLayout(hostEl, layoutName, api);
+    await mountLayout(hostEl, currentLayout, api);
+    lsSet(LS.layout, currentLayout);
+    notifyAll();
     connectHose(cfg, store);
   }
 
