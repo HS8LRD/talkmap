@@ -169,10 +169,16 @@
     return homeFallback;
   }
 
-  function getTarget(s) {
+  function getActiveCoord(s) {
     const a = s && s.active;
-    if (a && Number.isFinite(a.lat) && Number.isFinite(a.lon)) return a;
-    return getHome(s);
+    if (!a) return null;
+    const c = a.coord || a;
+    if (c && Number.isFinite(c.lat) && Number.isFinite(c.lon)) return c;
+    return null;
+  }
+
+  function getTarget(s) {
+    return getActiveCoord(s) || getHome(s);
   }
 
   let curLat = getHome(state).lat;
@@ -184,12 +190,10 @@
     ? api.onUpdate((nextState) => {
         state = nextState || {};
         const active = state.active;
-        const hasCoords = active && Number.isFinite(active.lat) && Number.isFinite(active.lon);
-
+        const activeCoord = getActiveCoord(state);
         if (pill) {
-          if (hasCoords && state.isTx) {
-            const distTxt = Number.isFinite(active.distKm) ? ` • ${active.distKm.toLocaleString()} km` : '';
-            pill.textContent = `${active.cs || 'LIVE'}${distTxt}`;
+          if (activeCoord && state.isTx) {
+            pill.textContent = active.label || `${active.cs || 'LIVE'}${Number.isFinite(active.distKm) ? ` • ${active.distKm.toLocaleString()} km` : ''}`;
             pill.style.display = 'block';
           } else {
             pill.style.display = 'none';
@@ -307,7 +311,7 @@
         const palette = typeof api.getPalette === 'function' ? api.getPalette() : {};
         const home = getHome(state);
         const target = getTarget(state);
-        const hasActive = Boolean(state.active && Number.isFinite(state.active.lat) && Number.isFinite(state.active.lon));
+        const hasActive = Boolean(getActiveCoord(state));
 
         const targetZoom = (state.isTx && hasActive) ? 2.0 : 1.0;
         curZoom += (targetZoom - curZoom) * 0.06;
