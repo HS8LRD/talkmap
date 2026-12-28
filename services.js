@@ -1262,6 +1262,7 @@
     lsSet,
     normalizeTg,
     maidenheadToLatLon,
+    latLonToMaidenhead,
     lookupGeo,
     haversine,
     decodeTopo,
