@@ -36,7 +36,7 @@
     homeGrid: 'LL75NB',
     defaultLayout: 'world-map',
     defaultTheme: 'dark',
-    themes: ['dark', 'bright', 'blue', 'amber', 'green', 'colorful'],
+    themes: ['dark', 'bright', 'light', 'slate', 'blue', 'amber', 'green', 'colorful'],
     socketUrl: 'https://api.brandmeister.network',
     socketPath: '/lh/socket.io',
     watchdogMs: 180000,
