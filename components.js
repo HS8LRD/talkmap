@@ -578,4 +578,183 @@
     function renderControls(s) {
       const dot = r('connDot');
       if (dot) {
-        dot.className = 'tm-conn-dot ' + (s.connState === 'live' ? 'live' : (s.conn
+        dot.className = 'tm-conn-dot ' + (s.connState === 'live' ? 'live' : (s.connState === 'err' || s.connState === 'offline') ? 'err' : '');
+      }
+
+      if (themeSel) {
+        if (themeSel.options.length === 0) {
+          themeSel.innerHTML = (s.themes || ['dark']).map(t => `<option value="${t}">${t.toUpperCase()}</option>`).join('');
+        }
+        themeSel.value = s.theme;
+      }
+
+      if (primaryBadge) {
+        const match = (s.channels || []).find(c => c.tg === s.primaryTg);
+        primaryBadge.textContent = formatBadgeLabel(match, s.primaryTg);
+      }
+
+      if (secondaryBadge) {
+        const count = (s.secondaryTgs || []).length;
+        secondaryBadge.textContent = count > 0 ? `Secondary (${count})` : 'Secondary';
+        secondaryBadge.classList.toggle('has-active', count > 0);
+      }
+
+      if (openPicker && !editingSlot) {
+        renderPopoverGrid(s);
+      }
+    }
+
+    function renderData(s) {
+      const hasSecondary = Array.isArray(s.secondaryTgs) && s.secondaryTgs.length > 0;
+      if (tmRoot) tmRoot.setAttribute('data-state', s.isTx ? 'tx' : 'idle');
+      if (tmBottom) tmBottom.classList.toggle('no-secondary', !hasSecondary);
+
+      const flagEl = r('flag');
+      const dmrIdEl = r('dmrId');
+      const callEl = r('callsign');
+      const nameEl = r('name');
+      const locEl = r('location');
+      const tgEl = r('tg');
+      const timeEl = r('talkerTime');
+      const dateEl = r('talkerDate');
+      const wxEl = r('wxPill');
+      const distBar = r('distBar');
+      const distText = r('distText');
+      const pList = r('primaryList');
+      const sList = r('secondaryList');
+
+      if (!s.primaryTg) {
+        if (flagEl) flagEl.style.visibility = 'hidden';
+        if (dmrIdEl) dmrIdEl.style.display = 'none';
+        if (callEl) callEl.textContent = '—';
+        if (nameEl) nameEl.textContent = 'Select a primary TG';
+        if (locEl) locEl.textContent = 'No active TG filter selected.';
+        if (tgEl) tgEl.textContent = 'TG —';
+        if (timeEl) timeEl.textContent = '--:--';
+        if (dateEl) dateEl.textContent = '—';
+        if (wxEl) wxEl.style.display = 'none';
+        if (distBar) distBar.style.display = 'none';
+        if (pList) pList.innerHTML = '<div class="tm-empty">No primary TG selected.</div>';
+      } else if (!s.active) {
+        if (flagEl) flagEl.style.visibility = 'hidden';
+        if (dmrIdEl) dmrIdEl.style.display = 'none';
+        if (callEl) callEl.textContent = '—';
+        if (nameEl) nameEl.textContent = 'Standby';
+        if (locEl) locEl.textContent = `Listening on TG ${s.primaryTg}…`;
+        if (tgEl) tgEl.textContent = `TG ${s.primaryTg}`;
+        if (timeEl) timeEl.textContent = '--:--';
+        if (dateEl) dateEl.textContent = '—';
+        if (wxEl) wxEl.style.display = 'none';
+        if (distBar) distBar.style.display = 'none';
+        if (pList) pList.innerHTML = `<div class="tm-empty">Waiting for activity on TG ${s.primaryTg}…</div>`;
+      } else {
+        const a = s.active;
+        const lt = formatLocalTime(a.timezone);
+        if (callEl) callEl.textContent = a.cs;
+        if (nameEl) nameEl.textContent = a.name;
+        if (locEl) locEl.textContent = a.location;
+        if (tgEl) tgEl.textContent = `TG ${a.tgNum} • TS${a.slot}`;
+        if (timeEl) timeEl.textContent = lt.time;
+        if (dateEl) dateEl.textContent = lt.date;
+        if (wxEl) {
+          if (a.weather) {
+            wxEl.style.display = 'inline-flex';
+            wxEl.textContent = `${a.weather.icon} ${a.weather.tempC}°C • ${a.weather.windKmh} km/h`;
+            wxEl.title = a.weather.desc || '';
+          } else {
+            wxEl.style.display = 'none';
+          }
+        }
+        if (flagEl) {
+          if (a.iso) {
+            flagEl.src = `https://flagcdn.com/w160/${a.iso}.png`;
+            flagEl.style.visibility = 'visible';
+          } else {
+            flagEl.style.visibility = 'hidden';
+          }
+        }
+        if (dmrIdEl) {
+          if (a.id && a.id !== '0') {
+            dmrIdEl.style.display = 'inline-block';
+            dmrIdEl.textContent = `DMR ID: ${a.id}`;
+          } else {
+            dmrIdEl.style.display = 'none';
+          }
+        }
+        if (distBar && distText) {
+          distBar.style.display = 'block';
+          distText.textContent = `${a.distKm.toLocaleString()} km • ${a.bearing}°`;
+        }
+        if (pList) {
+          pList.innerHTML = s.primaryHistory.map(row => {
+            const durTxt = row.isLive ? `${Math.max(0, Math.floor((Date.now() - row.ts) / 1000))}s` : row.dur;
+            return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}">
+              <div class="tm-call-cell">
+                ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
+                <span>${row.call}</span>
+              </div>
+              <div class="tm-truncate">${row.name}</div>
+              <div class="tm-truncate tm-mono tm-master">M: ${row.master}</div>
+              <div class="tm-right tm-mono">${durTxt}</div>
+              <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}">${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
+            </div>`;
+          }).join('');
+        }
+      }
+
+      if (sList && hasSecondary) {
+        if (s.secondaryHistory.length === 0) {
+          sList.innerHTML = `<div class="tm-empty">Waiting on TG ${s.secondaryTgs.join(', ')}…</div>`;
+        } else {
+          sList.innerHTML = s.secondaryHistory.map(row => `
+            <div class="tm-s-row${row.isLive ? ' is-live' : ''}" data-promote="${row.tgNum}">
+              <div class="tm-call-cell">
+                ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
+                <span>${row.call}</span>
+              </div>
+              <div class="tm-right tm-mono">${row.tgNum}</div>
+              <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}">${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
+            </div>
+          `).join('');
+          sList.querySelectorAll('.tm-s-row').forEach(el => {
+            el.addEventListener('click', () => api.setPrimaryTg(el.getAttribute('data-promote')));
+          });
+        }
+      }
+    }
+
+    const unsub = api.onUpdate((s) => {
+      state = s;
+      renderControls(s);
+      renderData(s);
+    });
+
+    const clockEl = r('clock');
+    if (clockEl) clockEl.textContent = formatClock(new Date());
+    clockIv = setInterval(() => {
+      const c = r('clock');
+      if (c) c.textContent = formatClock(new Date());
+      if (state.active || state.primaryHistory.length || state.secondaryHistory.length) renderData(state);
+    }, 1000);
+
+    return function unmount() {
+      unsub();
+      if (clockIv) clearInterval(clockIv);
+      if (primaryBadge) primaryBadge.removeEventListener('click', onPrimaryBadgeClick);
+      if (secondaryBadge) secondaryBadge.removeEventListener('click', onSecondaryBadgeClick);
+      if (listenBtn) listenBtn.removeEventListener('click', onListen);
+      if (themeSel) themeSel.removeEventListener('change', onThemeChange);
+      if (cfgBtn) cfgBtn.removeEventListener('click', openCfg);
+      if (cfgCloseBtn) cfgCloseBtn.removeEventListener('click', closeCfg);
+      if (cfgCancelBtn) cfgCancelBtn.removeEventListener('click', closeCfg);
+      if (cfgSaveBtn) cfgSaveBtn.removeEventListener('click', saveCfg);
+      if (cfgDetectBtn) cfgDetectBtn.removeEventListener('click', onDetectGrid);
+      if (cfgBackdrop) cfgBackdrop.removeEventListener('click', onBackdropClick);
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }
+
+  window.__tmComponentsV2 = { mount };
+})();
