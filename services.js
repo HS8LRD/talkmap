@@ -16,6 +16,7 @@
   // =========================================================================
   const LS = {
     homeGrid: 'talkmap_home_grid_v1',
+    myCallsign: 'talkmap_my_callsign_v1',
     channels: 'talkmap_channels_v1',
     primaryTg: 'talkmap_primary_tg_v1',
     secondaryTgs: 'talkmap_secondary_tgs_v1',
@@ -31,6 +32,7 @@
 
   const DEFAULT_CONFIG = {
     appName: 'TalkMap',
+    myCallsign: 'A65IV',
     homeGrid: 'LL75NB',
     defaultLayout: 'world-map',
     defaultTheme: 'dark',
@@ -755,6 +757,7 @@
   // =========================================================================
   function createStore(cfg) {
     const savedGrid = lsGet(LS.homeGrid, cfg.homeGrid);
+    const savedCallsign = lsGet(LS.myCallsign, cfg.myCallsign || '');
     const maxSec = cfg.maxSecondaryHistory || 12;
 
     let savedChannels = Array.isArray(cfg.channels) ? cfg.channels : [];
@@ -799,6 +802,7 @@
 
     const state = {
       appName: cfg.appName,
+      myCallsign: savedCallsign,
       homeGrid: savedGrid,
       homeCoord: maidenheadToLatLon(savedGrid) || { lat: 25.075, lon: 55.145 },
       channels: savedChannels,
@@ -859,6 +863,14 @@
         state.active.distKm = km;
         state.active.bearing = brg;
       }
+      emit();
+      return true;
+    }
+
+    function setMyCallsign(cs) {
+      const clean = String(cs || '').trim().toUpperCase();
+      state.myCallsign = clean;
+      lsSet(LS.myCallsign, clean);
       emit();
       return true;
     }
@@ -1144,6 +1156,7 @@
       subscribe(fn) { listeners.add(fn); fn(getSnapshot()); return () => listeners.delete(fn); },
       setConnState,
       setHomeGrid,
+      setMyCallsign,
       setTheme,
       setPrimaryTg,
       toggleSecondaryTg,
