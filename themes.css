@@ -12,7 +12,7 @@
   /* Default (dark) palette */
   --tm-bg: #050a14;
   --tm-bg-grad: #0a1628;
-  --tm-surface: rgba(13, 24, 44, 0.78);
+  --tm-surface: rgba(13, 24, 44, 0.48);
   --tm-popover-bg: #0f172a;
   --tm-pill-bg: rgba(9, 17, 32, 0.82);
   --tm-border: rgba(148, 163, 184, 0.22);
@@ -33,7 +33,7 @@
 :host([data-theme="slate"]) {
   --tm-bg: #0b1120;
   --tm-bg-grad: #1e293b;
-  --tm-surface: rgba(30, 41, 59, 0.82);
+  --tm-surface: rgba(30, 41, 59, 0.42);
   --tm-popover-bg: #1e293b;
   --tm-pill-bg: rgba(15, 23, 42, 0.85);
   --tm-border: rgba(203, 213, 225, 0.22);
@@ -46,7 +46,7 @@
 :host([data-theme="amber"]) {
   --tm-bg: #120c06;
   --tm-bg-grad: #26170a;
-  --tm-surface: rgba(38, 23, 10, 0.82);
+  --tm-surface: rgba(38, 23, 10, 0.42);
   --tm-popover-bg: #26170a;
   --tm-pill-bg: rgba(24, 14, 6, 0.88);
   --tm-border: rgba(251, 191, 36, 0.26);
@@ -66,7 +66,7 @@
 :host([data-theme="light"]) {
   --tm-bg: #eef2f6;
   --tm-bg-grad: #dbe4ee;
-  --tm-surface: rgba(255, 255, 255, 0.86);
+  --tm-surface: rgba(255, 255, 255, 0.46);
   --tm-popover-bg: #ffffff;
   --tm-pill-bg: rgba(241, 245, 249, 0.92);
   --tm-border: rgba(15, 23, 42, 0.16);
@@ -214,7 +214,7 @@
   border-radius: 12px;
   background: var(--tm-surface);
   border: 1px solid var(--tm-border);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
 }
 
 .tm-card-top {
@@ -340,7 +340,7 @@
   border-radius: 12px;
   background: var(--tm-surface);
   border: 1px solid var(--tm-border);
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
   overflow: hidden;
 }
 
