@@ -62,7 +62,31 @@
     white-space: nowrap;
   }
   .tm-brand-accent { color: var(--tm-accent); }
-
+  
+.tm-grid-badge {
+    color: #fbbf24;
+    border-bottom: 1px dashed rgba(251, 191, 36, 0.7);
+    padding: 1px 5px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .tm-grid-badge:hover {
+    background: rgba(251, 191, 36, 0.14);
+    color: #fde68a;
+  }
+  .tm-grid-input {
+    width: 78px;
+    background: rgba(2, 6, 23, 0.85);
+    color: #fde68a;
+    border: 1px solid #fbbf24;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.78rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    text-transform: uppercase;
+    outline: none;
+  }
   .tm-channels { display: flex; align-items: center; gap: 6px; }
   .tm-btn {
     padding: 5px 10px;
@@ -143,9 +167,10 @@
   .tm-main {
     display: flex;
     align-items: flex-start;
+    justify-content: flex-start;
     flex: 1;
     min-height: 0;
-    padding-top: 4px;
+    padding-top: 2px;
     pointer-events: none;
   }
   .tm-talker-card {
@@ -357,7 +382,7 @@
         <button class="tm-btn" id="tmListenBtn" type="button" title="Open Hoseline audio">🔊</button>
         <select class="tm-select" id="tmThemeSelect" title="Theme"></select>
         <div class="tm-home-meta">
-          <span id="tmHomeGrid">LL75NB</span>
+          <span class="tm-grid-badge" id="tmHomeGrid" title="Double-click to edit Maidenhead grid">LL75NB</span>
           <span>•</span>
           <span id="tmClock">--:--:--</span>
           <span class="tm-conn-dot" id="tmConnDot"></span>
@@ -444,10 +469,48 @@
   }
 
   function renderControls(s) {
+  const gridEl = $('tmHomeGrid');
+  gridEl.addEventListener('dblclick', (e) => {
+    e.stopPropagation();
+    if (gridEl.dataset.editing === '1') return;
+    gridEl.dataset.editing = '1';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'tm-grid-input';
+    input.value = state.homeGrid;
+    input.maxLength = 6;
+    gridEl.replaceWith(input);
+    input.focus();
+    input.select();
+
+    const finish = (commit) => {
+      const next = input.value.trim().toUpperCase();
+      const restored = document.createElement('span');
+      restored.id = 'tmHomeGrid';
+      restored.className = 'tm-grid-badge';
+      restored.title = 'Double-click to edit Maidenhead grid';
+      restored.textContent = state.homeGrid;
+      input.replaceWith(restored);
+
+      // Re-attach by triggering a re-render or calling a helper
+      if (commit && next && api.setHomeGrid(next)) {
+        // store emits and re-renders
+      }
+      renderControls(api.getState());
+    };
+
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') finish(true);
+      if (ev.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+  });
+    
     $('tmAppName').textContent = s.appName || 'TalkMap';
     $('tmHomeGrid').textContent = s.homeGrid;
     $('tmConnDot').className = 'tm-conn-dot ' + (s.connState === 'live' ? 'live' : s.connState === 'err' || s.connState === 'offline' ? 'err' : '');
-
+    
     // Theme select
     const sel = $('tmThemeSelect');
     if (sel.options.length === 0) {
@@ -685,7 +748,7 @@ function draw(now) {
     const talkP = project(target.lon, target.lat, w, h, zoom);
 
     if (state.isTx && state.active) {
-      const { km, brg } = api.haversine(state.homeCoord, target);
+      const { km } = api.haversine(state.homeCoord, target);
       if (km > 15) {
         ctx.save();
         ctx.setLineDash([6, 6]);
@@ -703,16 +766,6 @@ function draw(now) {
         }
         ctx.stroke();
         ctx.restore();
-
-        const mid = gcPoint(target, state.homeCoord, 0.5);
-        const mp = project(mid.lon, mid.lat, w, h, zoom);
-        const txt = `${km.toLocaleString()} km • ${brg}°`;
-        ctx.font = '500 12px "Segoe UI", sans-serif';
-        const tw = ctx.measureText(txt).width + 16;
-        ctx.fillStyle = palette.pillBg;
-        ctx.strokeStyle = palette.stroke;
-        ctx.beginPath(); ctx.roundRect(mp.x - tw / 2, mp.y - 12, tw, 24, 12); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = palette.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, mp.x, mp.y);
 
         ctx.fillStyle = palette.accent;
         ctx.beginPath(); ctx.arc(homeP.x, homeP.y, 4, 0, Math.PI * 2); ctx.fill();
