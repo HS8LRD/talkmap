@@ -1,468 +1,181 @@
 /* ==========================================================================
-   TalkMap Shared UI Components (v2 isolated namespace)
-   Binds the 5 common blocks into any layout via [data-tm="..."] slots:
-   1. title bar (TalkMap by A65IV, speaker, color selector, clock, dot, cog config)
-   2. hero card (flag, DMR ID, callsign, name, location, TG pill, local time, weather, dist)
-   3. primary monitor list (header with [Primary Badge] | [Secondary] 3x4 grids + rows)
-   4. secondary monitor list (header + rows, hidden when no secondary TG selected)
-   5. theme selector (color scheme options)
+   TalkMap Config Modal Module (v2)
+   - My Callsign input
+   - Maidenhead Grid input + inline Detect button (geolocation) + status text
+   - Layout selector (persisted via api.setLayout)
+   - Validation feedback on Save
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  function formatAgo(tsMs) {
-    const s = Math.max(0, Math.floor((Date.now() - tsMs) / 1000));
-    if (s < 60) return `${s}s`;
-    const m = Math.floor(s / 60);
-    return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`;
+  function fallbackLatLonToMaidenhead(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+    const clampedLon = Math.max(-180, Math.min(179.999999, lon));
+    const clampedLat = Math.max(-90, Math.min(89.999999, lat));
+
+    const adjLon = clampedLon + 180;
+    const adjLat = clampedLat + 90;
+
+    const fLon = Math.min(17, Math.floor(adjLon / 20));
+    const fLat = Math.min(17, Math.floor(adjLat / 10));
+
+    const remLon = adjLon - fLon * 20;
+    const remLat = adjLat - fLat * 10;
+
+    const sLon = Math.min(9, Math.floor(remLon / 2));
+    const sLat = Math.min(9, Math.floor(remLat / 1));
+
+    const subLon = Math.min(23, Math.floor(((remLon - sLon * 2) / 2) * 24));
+    const subLat = Math.min(23, Math.floor(((remLat - sLat * 1) / 1) * 24));
+
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    return (
+      A.charAt(fLon) +
+      A.charAt(fLat) +
+      String(sLon) +
+      String(sLat) +
+      A.charAt(subLon) +
+      A.charAt(subLat)
+    );
   }
 
-  function formatClock(d) {
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-  }
+  function mountConfigModal(container, api) {
+    if (!container) return { open() {}, close() {}, destroy() {} };
 
-  function formatLocalTime(tz) {
-    const now = new Date();
-    if (!tz) {
-      return {
-        time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-        date: now.toDateString()
-      };
-    }
-    try {
-      const time = new Intl.DateTimeFormat('en-GB', {
-        timeZone: tz,
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false
-      }).format(now);
-      const date = new Intl.DateTimeFormat('en-US', {
-        timeZone: tz,
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric'
-      }).format(now);
-      const shortTz = tz.split('/').pop().replace(/_/g, ' ');
-      return { time, date: `${date} • ${shortTz}` };
-    } catch {
-      return {
-        time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-        date: now.toDateString()
-      };
-    }
-  }
-
-  function formatBadgeLabel(ch, fallbackTg) {
-    const tg = String((ch && ch.tg) || fallbackTg || '').trim();
-    const raw = String((ch && ch.label) || '').trim();
-    if (!tg) return 'TG —';
-    if (!raw) return `TG${tg}`;
-    if (new RegExp(`\\bTG\\s*${tg}\\b`, 'i').test(raw)) return raw;
-    return `${raw} TG${tg}`;
-  }
-
-  function mount(root, api) {
-    const q = (slot) => root.querySelector(`[data-tm="${slot}"]`);
-    const slotTopbar = q('topbar');
-    const slotHero = q('hero');
-    const slotPrimary = q('primary-panel');
-    const slotSecondary = q('secondary-panel');
-
-    let state = api.getState();
-    let openPicker = null; // 'primary' | 'secondary' | null
-    let editingSlot = null; // { idx, tg } | null
-    let clockIv = null;
-
-    if (slotTopbar) {
-      slotTopbar.innerHTML = `
-        <style>
-          .tm-cfg-backdrop {
-            display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);
-            z-index: 9998; align-items: center; justify-content: center; padding: 16px;
-          }
-          .tm-cfg-backdrop.open { display: flex; }
-          .tm-cfg-modal {
-            width: min(360px, 100%); background: var(--tm-popover-bg, #0f172a);
-            border: 1px solid var(--tm-border); border-radius: 14px; padding: 18px 20px;
-            box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55); color: var(--tm-text);
-          }
-          .tm-cfg-head {
-            display: flex; align-items: center; justify-content: space-between;
-            margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--tm-border);
-            font-weight: 600; font-size: 0.95rem;
-          }
-          .tm-cfg-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
-          .tm-cfg-field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-          .tm-cfg-field label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--tm-muted); }
-          .tm-cfg-detect { padding: 2px 8px; font-size: 0.72rem; }
-          .tm-cfg-geo-status { font-size: 0.72rem; color: var(--tm-muted); min-height: 1em; }
-          .tm-cfg-input {
-            background: var(--tm-surface); color: var(--tm-text); border: 1px solid var(--tm-border);
-            border-radius: 8px; padding: 8px 10px; font-size: 0.9rem;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-            text-transform: uppercase; outline: none;
-          }
-          .tm-cfg-input:focus { border-color: var(--tm-accent); }
-          .tm-cfg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-
-          .tm-head-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-          .tm-head-sep { color: var(--tm-muted); opacity: 0.6; }
-          .tm-tg-badge {
-            display: inline-flex; align-items: center; gap: 4px;
-            padding: 2px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 600;
-            border: 1px solid var(--tm-accent); background: var(--tm-accent-bg); color: var(--tm-accent);
-            cursor: pointer; white-space: nowrap; transition: 0.15s ease;
-          }
-          .tm-tg-badge:hover { filter: brightness(1.12); }
-          .tm-tg-badge.secondary {
-            border-color: var(--tm-border); background: var(--tm-pill-bg); color: var(--tm-muted);
-          }
-          .tm-tg-badge.secondary.has-active {
-            border-color: var(--tm-live); background: var(--tm-live-bg); color: var(--tm-live);
-          }
-
-          .tm-tg-popover {
-            display: none; position: fixed; z-index: 9995;
-            width: min(468px, calc(100vw - 24px));
-            background: var(--tm-popover-bg, #0f172a); border: 1px solid var(--tm-border);
-            border-radius: 12px; padding: 10px; box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
-          }
-          .tm-tg-popover.open { display: block; }
-          .tm-tg-pop-meta {
-            display: flex; justify-content: space-between; align-items: center;
-            font-size: 0.66rem; color: var(--tm-muted); margin-bottom: 8px; padding: 0 2px;
-          }
-          .tm-tg-grid-3x4 {
-            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px;
-          }
-          .tm-tg-slot-btn {
-            width: 100%; height: 32px; padding: 0 8px; border-radius: 7px;
-            border: 1px solid var(--tm-border); background: var(--tm-surface);
-            color: var(--tm-text); font-size: 0.7rem; font-weight: 600;
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-            cursor: pointer; transition: 0.12s ease;
-          }
-          .tm-tg-slot-btn:hover { border-color: var(--tm-accent); color: var(--tm-accent); }
-          .tm-tg-slot-btn.is-primary {
-            border-color: var(--tm-accent); background: var(--tm-accent-bg); color: var(--tm-accent);
-          }
-          .tm-tg-slot-btn.is-secondary {
-            border-color: var(--tm-live); background: var(--tm-live-bg); color: var(--tm-live);
-          }
-          .tm-tg-slot-select {
-            width: 100%; height: 32px; border-radius: 7px;
-            border: 1px solid var(--tm-accent); background: var(--tm-popover-bg, #0f172a);
-            color: var(--tm-text); font-size: 0.7rem; font-weight: 600; padding: 0 6px; outline: none;
-          }
-        </style>
-        <div class="tm-topbar-wrap">
-          <header class="tm-topbar" data-ref="topbar">
-            <div class="tm-top-left">
-              <div class="tm-brand" style="border-right:none;padding-right:0;">
-                <span>((<span class="tm-brand-accent">•</span>))</span>
-                <span>TalkMap by A65IV</span>
-              </div>
+    container.innerHTML = `
+      <style>
+        .tm-cfg-backdrop {
+          display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);
+          z-index: 9998; align-items: center; justify-content: center; padding: 16px;
+        }
+        .tm-cfg-backdrop.open { display: flex; }
+        .tm-cfg-modal {
+          width: min(380px, 100%); background: var(--tm-popover-bg, #0f172a);
+          border: 1px solid var(--tm-border); border-radius: 14px; padding: 18px 20px;
+          box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55); color: var(--tm-text);
+        }
+        .tm-cfg-head {
+          display: flex; align-items: center; justify-content: space-between;
+          margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--tm-border);
+          font-weight: 600; font-size: 0.95rem;
+        }
+        .tm-cfg-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+        .tm-cfg-field-row {
+          display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+        }
+        .tm-cfg-field label {
+          font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--tm-muted);
+        }
+        .tm-cfg-detect { padding: 2px 8px; font-size: 0.7rem; line-height: 1.3; }
+        .tm-cfg-geo-status { font-size: 0.72rem; color: var(--tm-muted); min-height: 1em; }
+        .tm-cfg-geo-status.is-error { color: var(--tm-live, #ef4444); }
+        .tm-cfg-input,
+        .tm-cfg-select {
+          background: var(--tm-surface); color: var(--tm-text); border: 1px solid var(--tm-border);
+          border-radius: 8px; padding: 8px 10px; font-size: 0.88rem; outline: none;
+        }
+        .tm-cfg-input {
+          font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+          text-transform: uppercase;
+        }
+        .tm-cfg-input:focus,
+        .tm-cfg-select:focus { border-color: var(--tm-accent); }
+        .tm-cfg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+      </style>
+      <div class="tm-cfg-backdrop" data-ref="cfgBackdrop">
+        <div class="tm-cfg-modal" role="dialog" aria-modal="true" aria-label="Configuration">
+          <div class="tm-cfg-head">
+            <span>Configuration</span>
+            <button class="tm-btn" data-ref="cfgCloseBtn" type="button">✕</button>
+          </div>
+          <div class="tm-cfg-field">
+            <label for="tmCfgCallsign">My Callsign</label>
+            <input id="tmCfgCallsign" class="tm-cfg-input" data-ref="cfgCallsign" type="text" maxlength="12" placeholder="e.g. A65IV" />
+          </div>
+          <div class="tm-cfg-field">
+            <div class="tm-cfg-field-row">
+              <label for="tmCfgGrid">Location (Maidenhead Grid)</label>
+              <button class="tm-btn tm-cfg-detect" data-ref="cfgDetectBtn" type="button">Detect</button>
             </div>
-            <div class="tm-top-right">
-              <button class="tm-btn" data-ref="listenBtn" type="button" title="Open Hoseline audio">🔊</button>
-              <select class="tm-select" data-ref="themeSelect" title="Color scheme"></select>
-              <div class="tm-home-meta" data-ref="homeMeta">
-                <span data-ref="clock">--:--:--</span>
-                <span class="tm-conn-dot" data-ref="connDot"></span>
-              </div>
-              <button class="tm-btn" data-ref="cfgBtn" type="button" title="Configuration">⚙️</button>
-            </div>
-          </header>
-
-          <div class="tm-cfg-backdrop" data-ref="cfgBackdrop">
-            <div class="tm-cfg-modal" role="dialog" aria-modal="true" aria-label="Configuration">
-              <div class="tm-cfg-head">
-                <span>Configuration</span>
-                <button class="tm-btn" data-ref="cfgCloseBtn" type="button">✕</button>
-              </div>
-              <div class="tm-cfg-field">
-                <label for="tmCfgCallsign">My Callsign</label>
-                <input id="tmCfgCallsign" class="tm-cfg-input" data-ref="cfgCallsign" type="text" maxlength="12" placeholder="e.g. A65IV" />
-              </div>
-              <div class="tm-cfg-field">
-                <div class="tm-cfg-field-row">
-                  <label for="tmCfgGrid">Location (Maidenhead Grid)</label>
-                  <button class="tm-btn tm-cfg-detect" data-ref="cfgDetectBtn" type="button">Detect</button>
-                </div>
-                <input id="tmCfgGrid" class="tm-cfg-input" data-ref="cfgGrid" type="text" maxlength="6" placeholder="e.g. LL75NB" />
-                <div class="tm-cfg-geo-status" data-ref="cfgGeoStatus"></div>
-              </div>
-              <div class="tm-cfg-actions">
-                <button class="tm-btn" data-ref="cfgCancelBtn" type="button">Cancel</button>
-                <button class="tm-btn active" data-ref="cfgSaveBtn" type="button">Save</button>
-              </div>
-            </div>
+            <input id="tmCfgGrid" class="tm-cfg-input" data-ref="cfgGrid" type="text" maxlength="6" placeholder="e.g. LL75NB" />
+            <div class="tm-cfg-geo-status" data-ref="cfgGeoStatus"></div>
+          </div>
+          <div class="tm-cfg-field">
+            <label for="tmCfgLayout">Layout</label>
+            <select id="tmCfgLayout" class="tm-cfg-select" data-ref="cfgLayout"></select>
+          </div>
+          <div class="tm-cfg-actions">
+            <button class="tm-btn" data-ref="cfgCancelBtn" type="button">Cancel</button>
+            <button class="tm-btn active" data-ref="cfgSaveBtn" type="button">Save</button>
           </div>
         </div>
-      `;
+      </div>
+    `;
+
+    const r = (name) => container.querySelector(`[data-ref="${name}"]`);
+    const backdrop = r('cfgBackdrop');
+    const closeBtn = r('cfgCloseBtn');
+    const cancelBtn = r('cfgCancelBtn');
+    const saveBtn = r('cfgSaveBtn');
+    const detectBtn = r('cfgDetectBtn');
+    const statusEl = r('cfgGeoStatus');
+    const callsignInput = r('cfgCallsign');
+    const gridInput = r('cfgGrid');
+    const layoutSelect = r('cfgLayout');
+
+    function setStatus(msg, isError = false) {
+      if (!statusEl) return;
+      statusEl.textContent = msg || '';
+      statusEl.classList.toggle('is-error', Boolean(isError));
     }
 
-    if (slotHero) {
-      slotHero.innerHTML = `
-        <section class="tm-talker-card">
-          <div class="tm-card-top">
-            <div class="tm-card-left">
-              <div class="tm-flag-row">
-                <img class="tm-flag" data-ref="flag" alt="" style="visibility:hidden">
-                <div class="tm-dmrid" data-ref="dmrId" style="display:none">DMR ID: —</div>
-              </div>
-              <div class="tm-callsign" data-ref="callsign">—</div>
-              <div class="tm-name" data-ref="name">Select a primary TG</div>
-              <div class="tm-location" data-ref="location">No active TG filter selected.</div>
-            </div>
-            <div class="tm-card-right">
-              <div class="tm-tg-pill" data-ref="tg">TG —</div>
-              <div class="tm-talker-time" data-ref="talkerTime">--:--</div>
-              <div class="tm-talker-date" data-ref="talkerDate">—</div>
-              <div class="tm-wx-pill" data-ref="wxPill" style="display:none">—</div>
-              <div class="tm-dist-bar" data-ref="distBar" style="display:none">
-                <span data-ref="distText">—</span>
-              </div>
-            </div>
-          </div>
-        </section>
-      `;
-    }
-
-    if (slotPrimary) {
-      slotPrimary.innerHTML = `
-        <div class="tm-panel-head">
-          <div class="tm-head-left">
-            <span>● PRIMARY</span>
-            <button class="tm-tg-badge" data-ref="primaryBadge" type="button" title="Click to pick TG">TG —</button>
-            <span class="tm-head-sep">|</span>
-            <button class="tm-tg-badge secondary" data-ref="secondaryBadge" type="button" title="Click to toggle secondary TGs">Secondary</button>
-          </div>
-          <span>CALLSIGN / NAME / M: / DUR / HEARD</span>
-        </div>
-        <div class="tm-tg-popover" data-ref="tgPopover">
-          <div class="tm-tg-pop-meta">
-            <span data-ref="tgPopTitle">Select Primary TG</span>
-            <span>Click: select • Dbl-click: edit</span>
-          </div>
-          <div class="tm-tg-grid-3x4" data-ref="tgPopGrid"></div>
-        </div>
-        <div class="tm-list" data-ref="primaryList">
-          <div class="tm-empty">Select a primary TG badge to start monitoring.</div>
-        </div>
-      `;
-    }
-
-    if (slotSecondary) {
-      slotSecondary.innerHTML = `
-        <div class="tm-panel-head">
-          <span>● SECONDARY MONITOR</span>
-          <span>CLICK ROW TO PROMOTE</span>
-        </div>
-        <div class="tm-list" data-ref="secondaryList"></div>
-      `;
-    }
-
-    const r = (name) => root.querySelector(`[data-ref="${name}"]`);
-    const themeSel = r('themeSelect');
-    const listenBtn = r('listenBtn');
-    const cfgBtn = r('cfgBtn');
-    const cfgBackdrop = r('cfgBackdrop');
-    const cfgCloseBtn = r('cfgCloseBtn');
-    const cfgCancelBtn = r('cfgCancelBtn');
-    const cfgSaveBtn = r('cfgSaveBtn');
-    const cfgDetectBtn = r('cfgDetectBtn');
-    const cfgGeoStatus = r('cfgGeoStatus');
-    const cfgCallsign = r('cfgCallsign');
-    const cfgGrid = r('cfgGrid');
-    const primaryBadge = r('primaryBadge');
-    const secondaryBadge = r('secondaryBadge');
-    const tgPopover = r('tgPopover');
-    const tgPopTitle = r('tgPopTitle');
-    const tgPopGrid = r('tgPopGrid');
-    const tmRoot = root.querySelector('.tm-root');
-    const tmBottom = root.querySelector('.tm-bottom');
-
-    function setGeoStatus(msg, isErr = false) {
-      if (!cfgGeoStatus) return;
-      cfgGeoStatus.textContent = msg || '';
-      cfgGeoStatus.style.color = isErr ? 'var(--tm-live, #ef4444)' : 'var(--tm-muted)';
-    }
-
-    function positionPopover(anchorEl) {
-      if (!anchorEl || !tgPopover) return;
-      const rect = anchorEl.getBoundingClientRect();
-      const popWidth = Math.min(468, window.innerWidth - 24);
-      const popHeight = tgPopover.offsetHeight || 166;
-      const left = Math.max(12, Math.min(window.innerWidth - popWidth - 12, Math.round(rect.left)));
-      const top = Math.max(12, Math.round(rect.top - popHeight - 8));
-      tgPopover.style.left = `${left}px`;
-      tgPopover.style.top = `${top}px`;
-    }
-
-    function renderPopoverGrid(s) {
-      if (!tgPopover || !tgPopGrid || !openPicker) return;
-      const slots = (s.channels || []).slice(0, 12);
-      const isSecMode = openPicker === 'secondary';
-      if (tgPopTitle) {
-        tgPopTitle.textContent = isSecMode
-          ? `Secondary TGs (${s.secondaryTgs.length} active)`
-          : `Primary TG (active: ${s.primaryTg || 'none'})`;
+    function open() {
+      const s = api.getState();
+      if (callsignInput) callsignInput.value = s.myCallsign || '';
+      if (gridInput) gridInput.value = s.homeGrid || '';
+      if (layoutSelect) {
+        const layouts = (Array.isArray(s.layouts) && s.layouts.length)
+          ? s.layouts
+          : ['world-map'];
+        layoutSelect.innerHTML = layouts
+          .map(name => `<option value="${name}">${name}</option>`)
+          .join('');
+        layoutSelect.value = s.layout || layouts[0];
       }
-
-      tgPopGrid.innerHTML = slots.map((ch, idx) => {
-        const text = formatBadgeLabel(ch, ch.tg);
-        const cls = isSecMode
-          ? (s.secondaryTgs.includes(ch.tg) ? ' is-secondary' : '')
-          : (s.primaryTg === ch.tg ? ' is-primary' : '');
-        return `<button class="tm-tg-slot-btn${cls}" data-idx="${idx}" data-tg="${ch.tg}" type="button" title="${text} (dbl-click to edit)">${text}</button>`;
-      }).join('');
-
-      tgPopGrid.querySelectorAll('.tm-tg-slot-btn').forEach(btn => {
-        const idx = Number(btn.getAttribute('data-idx'));
-        const tg = btn.getAttribute('data-tg');
-        let clickTimer = null;
-
-        btn.addEventListener('click', (e) => {
-          if (e.detail > 1) return;
-          clearTimeout(clickTimer);
-          clickTimer = setTimeout(() => {
-            if (editingSlot) return;
-            if (isSecMode) {
-              api.toggleSecondaryTg(tg);
-            } else {
-              api.setPrimaryTg(tg);
-              openPicker = null;
-              tgPopover.classList.remove('open');
-            }
-          }, 220);
-        });
-
-        btn.addEventListener('dblclick', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          clearTimeout(clickTimer);
-          editingSlot = { idx, tg };
-
-          const sel = document.createElement('select');
-          sel.className = 'tm-tg-slot-select';
-          const dir = (s.tgDirectory && s.tgDirectory.length) ? s.tgDirectory : slots;
-          sel.innerHTML =
-            dir.map(item => `<option value="${item.tg}" data-label="${item.label}">${item.label} (${item.tg})</option>`).join('') +
-            `<option value="__custom__">Custom TG…</option>`;
-          sel.value = Array.from(sel.options).some(o => o.value === tg) ? tg : '__custom__';
-          btn.replaceWith(sel);
-          sel.focus();
-
-          let settled = false;
-          const finish = (apply) => {
-            if (settled) return;
-            settled = true;
-            editingSlot = null;
-            if (!apply) {
-              renderPopoverGrid(api.getState());
-              return;
-            }
-            const val = sel.value;
-            const opt = sel.options[sel.selectedIndex];
-            if (val === '__custom__') {
-              const customTg = prompt('Enter TG number:', tg);
-              const digits = (customTg || '').replace(/\D+/g, '');
-              if (!digits) { renderPopoverGrid(api.getState()); return; }
-              const customLabel = prompt('Channel label (e.g. Indonesia):', `TG ${digits}`);
-              api.updateChannel(idx, digits, (customLabel || '').trim() || `TG ${digits}`);
-            } else {
-              api.updateChannel(idx, val, opt ? opt.getAttribute('data-label') : `TG ${val}`);
-            }
-          };
-
-          sel.addEventListener('change', () => finish(true));
-          sel.addEventListener('keydown', (ev) => {
-            if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
-            if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
-          });
-          sel.addEventListener('blur', () => setTimeout(() => finish(false), 120));
-        });
-      });
-
-      requestAnimationFrame(() => {
-        positionPopover(isSecMode ? secondaryBadge : primaryBadge);
-      });
+      setStatus('');
+      if (backdrop) backdrop.classList.add('open');
+      if (callsignInput) callsignInput.focus();
     }
 
-    const onPrimaryBadgeClick = (e) => {
-      e.stopPropagation();
-      if (!tgPopover) return;
-      if (openPicker === 'primary') {
-        openPicker = null;
-        tgPopover.classList.remove('open');
-      } else {
-        openPicker = 'primary';
-        editingSlot = null;
-        tgPopover.classList.add('open');
-        renderPopoverGrid(api.getState());
-      }
-    };
+    function close() {
+      if (backdrop) backdrop.classList.remove('open');
+    }
 
-    const onSecondaryBadgeClick = (e) => {
-      e.stopPropagation();
-      if (!tgPopover) return;
-      if (openPicker === 'secondary') {
-        openPicker = null;
-        tgPopover.classList.remove('open');
-      } else {
-        openPicker = 'secondary';
-        editingSlot = null;
-        tgPopover.classList.add('open');
-        renderPopoverGrid(api.getState());
-      }
-    };
-
-    const onDocClick = (e) => {
-      if (!openPicker || !tgPopover) return;
-      const path = e.composedPath();
-      const inside = path.includes(tgPopover) ||
-        (primaryBadge && path.includes(primaryBadge)) ||
-        (secondaryBadge && path.includes(secondaryBadge));
-      if (!inside && !editingSlot) {
-        openPicker = null;
-        tgPopover.classList.remove('open');
-      }
-    };
-
-    const onListen = () => {
-      if (state.primaryTg) api.openHoseline(state.primaryTg);
-    };
-    const onThemeChange = () => {
-      if (themeSel) api.setTheme(themeSel.value);
-    };
-
-    const onDetectGrid = () => {
+    function onDetect() {
       if (!navigator.geolocation) {
-        setGeoStatus('Geolocation is not supported in this browser.', true);
+        setStatus('Geolocation is not supported in this browser.', true);
         return;
       }
       const svc = window.__tmServicesV2;
-      if (!svc || typeof svc.latLonToMaidenhead !== 'function') {
-        setGeoStatus('Grid converter unavailable.', true);
-        return;
-      }
-      if (cfgDetectBtn) cfgDetectBtn.disabled = true;
-      setGeoStatus('Detecting location…');
+      const converter = (svc && typeof svc.latLonToMaidenhead === 'function')
+        ? svc.latLonToMaidenhead
+        : fallbackLatLonToMaidenhead;
+
+      if (detectBtn) detectBtn.disabled = true;
+      setStatus('Detecting location…');
 
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           const { latitude, longitude } = pos.coords;
-          const grid = svc.latLonToMaidenhead(latitude, longitude);
-          if (cfgGrid && grid) {
-            cfgGrid.value = grid;
-            setGeoStatus(`Detected ${grid} (${latitude.toFixed(3)}, ${longitude.toFixed(3)})`);
+          const grid = converter(latitude, longitude);
+          if (gridInput && grid) {
+            gridInput.value = grid;
+            setStatus(`Detected ${grid} (${latitude.toFixed(3)}, ${longitude.toFixed(3)})`);
           } else {
-            setGeoStatus('Could not compute grid from coordinates.', true);
+            setStatus('Could not compute grid from coordinates.', true);
           }
-          if (cfgDetectBtn) cfgDetectBtn.disabled = false;
+          if (detectBtn) detectBtn.disabled = false;
         },
         (err) => {
           const msg =
@@ -470,241 +183,57 @@
             err.code === 2 ? 'Position unavailable.' :
             err.code === 3 ? 'Location request timed out.' :
             'Failed to detect location.';
-          setGeoStatus(msg, true);
-          if (cfgDetectBtn) cfgDetectBtn.disabled = false;
+          setStatus(msg, true);
+          if (detectBtn) detectBtn.disabled = false;
         },
         { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
       );
-    };
+    }
 
-    const openCfg = () => {
-      if (!cfgBackdrop) return;
+    function onSave() {
       const s = api.getState();
-      if (cfgCallsign) cfgCallsign.value = s.myCallsign || '';
-      if (cfgGrid) cfgGrid.value = s.homeGrid || '';
-      setGeoStatus('');
-      cfgBackdrop.classList.add('open');
-      if (cfgCallsign) cfgCallsign.focus();
-    };
-    const closeCfg = () => cfgBackdrop && cfgBackdrop.classList.remove('open');
-    const saveCfg = () => {
-      if (cfgCallsign && typeof api.setMyCallsign === 'function') {
-        api.setMyCallsign(cfgCallsign.value);
+      if (callsignInput && typeof api.setMyCallsign === 'function') {
+        api.setMyCallsign(callsignInput.value);
       }
-      if (cfgGrid) api.setHomeGrid(cfgGrid.value);
-      closeCfg();
-    };
-    const onBackdropClick = (e) => { if (e.target === cfgBackdrop) closeCfg(); };
+      if (gridInput) {
+        const ok = api.setHomeGrid(gridInput.value);
+        if (!ok) {
+          setStatus('Invalid grid. Use 4 or 6 chars (e.g. LL75 or LL75NB).', true);
+          gridInput.focus();
+          return;
+        }
+      }
+      if (layoutSelect && layoutSelect.value !== s.layout && typeof api.setLayout === 'function') {
+        api.setLayout(layoutSelect.value);
+      }
+      close();
+    }
+
+    const onBackdropClick = (e) => { if (e.target === backdrop) close(); };
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        if (cfgBackdrop && cfgBackdrop.classList.contains('open')) closeCfg();
-        else if (openPicker && tgPopover) {
-          openPicker = null;
-          editingSlot = null;
-          tgPopover.classList.remove('open');
-        }
-      }
-    };
-    const onResize = () => {
-      if (openPicker) {
-        positionPopover(openPicker === 'secondary' ? secondaryBadge : primaryBadge);
-      }
+      if (e.key === 'Escape' && backdrop && backdrop.classList.contains('open')) close();
     };
 
-    if (primaryBadge) primaryBadge.addEventListener('click', onPrimaryBadgeClick);
-    if (secondaryBadge) secondaryBadge.addEventListener('click', onSecondaryBadgeClick);
-    if (listenBtn) listenBtn.addEventListener('click', onListen);
-    if (themeSel) themeSel.addEventListener('change', onThemeChange);
-    if (cfgBtn) cfgBtn.addEventListener('click', openCfg);
-    if (cfgCloseBtn) cfgCloseBtn.addEventListener('click', closeCfg);
-    if (cfgCancelBtn) cfgCancelBtn.addEventListener('click', closeCfg);
-    if (cfgSaveBtn) cfgSaveBtn.addEventListener('click', saveCfg);
-    if (cfgDetectBtn) cfgDetectBtn.addEventListener('click', onDetectGrid);
-    if (cfgBackdrop) cfgBackdrop.addEventListener('click', onBackdropClick);
-    document.addEventListener('click', onDocClick);
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    if (cancelBtn) cancelBtn.addEventListener('click', close);
+    if (saveBtn) saveBtn.addEventListener('click', onSave);
+    if (detectBtn) detectBtn.addEventListener('click', onDetect);
+    if (backdrop) backdrop.addEventListener('click', onBackdropClick);
     document.addEventListener('keydown', onKeyDown);
-    window.addEventListener('resize', onResize);
 
-    function renderControls(s) {
-      const dot = r('connDot');
-      if (dot) {
-        dot.className = 'tm-conn-dot ' + (s.connState === 'live' ? 'live' : (s.connState === 'err' || s.connState === 'offline') ? 'err' : '');
+    return {
+      open,
+      close,
+      destroy() {
+        if (closeBtn) closeBtn.removeEventListener('click', close);
+        if (cancelBtn) cancelBtn.removeEventListener('click', close);
+        if (saveBtn) saveBtn.removeEventListener('click', onSave);
+        if (detectBtn) detectBtn.removeEventListener('click', onDetect);
+        if (backdrop) backdrop.removeEventListener('click', onBackdropClick);
+        document.removeEventListener('keydown', onKeyDown);
       }
-
-      if (themeSel) {
-        if (themeSel.options.length === 0) {
-          themeSel.innerHTML = (s.themes || ['dark']).map(t => `<option value="${t}">${t.toUpperCase()}</option>`).join('');
-        }
-        themeSel.value = s.theme;
-      }
-
-      if (primaryBadge) {
-        const match = (s.channels || []).find(c => c.tg === s.primaryTg);
-        primaryBadge.textContent = formatBadgeLabel(match, s.primaryTg);
-      }
-
-      if (secondaryBadge) {
-        const count = (s.secondaryTgs || []).length;
-        secondaryBadge.textContent = count > 0 ? `Secondary (${count})` : 'Secondary';
-        secondaryBadge.classList.toggle('has-active', count > 0);
-      }
-
-      if (openPicker && !editingSlot) {
-        renderPopoverGrid(s);
-      }
-    }
-
-    function renderData(s) {
-      const hasSecondary = Array.isArray(s.secondaryTgs) && s.secondaryTgs.length > 0;
-      if (tmRoot) tmRoot.setAttribute('data-state', s.isTx ? 'tx' : 'idle');
-      if (tmBottom) tmBottom.classList.toggle('no-secondary', !hasSecondary);
-
-      const flagEl = r('flag');
-      const dmrIdEl = r('dmrId');
-      const callEl = r('callsign');
-      const nameEl = r('name');
-      const locEl = r('location');
-      const tgEl = r('tg');
-      const timeEl = r('talkerTime');
-      const dateEl = r('talkerDate');
-      const wxEl = r('wxPill');
-      const distBar = r('distBar');
-      const distText = r('distText');
-      const pList = r('primaryList');
-      const sList = r('secondaryList');
-
-      if (!s.primaryTg) {
-        if (flagEl) flagEl.style.visibility = 'hidden';
-        if (dmrIdEl) dmrIdEl.style.display = 'none';
-        if (callEl) callEl.textContent = '—';
-        if (nameEl) nameEl.textContent = 'Select a primary TG';
-        if (locEl) locEl.textContent = 'No active TG filter selected.';
-        if (tgEl) tgEl.textContent = 'TG —';
-        if (timeEl) timeEl.textContent = '--:--';
-        if (dateEl) dateEl.textContent = '—';
-        if (wxEl) wxEl.style.display = 'none';
-        if (distBar) distBar.style.display = 'none';
-        if (pList) pList.innerHTML = '<div class="tm-empty">No primary TG selected.</div>';
-      } else if (!s.active) {
-        if (flagEl) flagEl.style.visibility = 'hidden';
-        if (dmrIdEl) dmrIdEl.style.display = 'none';
-        if (callEl) callEl.textContent = '—';
-        if (nameEl) nameEl.textContent = 'Standby';
-        if (locEl) locEl.textContent = `Listening on TG ${s.primaryTg}…`;
-        if (tgEl) tgEl.textContent = `TG ${s.primaryTg}`;
-        if (timeEl) timeEl.textContent = '--:--';
-        if (dateEl) dateEl.textContent = '—';
-        if (wxEl) wxEl.style.display = 'none';
-        if (distBar) distBar.style.display = 'none';
-        if (pList) pList.innerHTML = `<div class="tm-empty">Waiting for activity on TG ${s.primaryTg}…</div>`;
-      } else {
-        const a = s.active;
-        const lt = formatLocalTime(a.timezone);
-        if (callEl) callEl.textContent = a.cs;
-        if (nameEl) nameEl.textContent = a.name;
-        if (locEl) locEl.textContent = a.location;
-        if (tgEl) tgEl.textContent = `TG ${a.tgNum} • TS${a.slot}`;
-        if (timeEl) timeEl.textContent = lt.time;
-        if (dateEl) dateEl.textContent = lt.date;
-        if (wxEl) {
-          if (a.weather) {
-            wxEl.style.display = 'inline-flex';
-            wxEl.textContent = `${a.weather.icon} ${a.weather.tempC}°C • ${a.weather.windKmh} km/h`;
-            wxEl.title = a.weather.desc || '';
-          } else {
-            wxEl.style.display = 'none';
-          }
-        }
-        if (flagEl) {
-          if (a.iso) {
-            flagEl.src = `https://flagcdn.com/w160/${a.iso}.png`;
-            flagEl.style.visibility = 'visible';
-          } else {
-            flagEl.style.visibility = 'hidden';
-          }
-        }
-        if (dmrIdEl) {
-          if (a.id && a.id !== '0') {
-            dmrIdEl.style.display = 'inline-block';
-            dmrIdEl.textContent = `DMR ID: ${a.id}`;
-          } else {
-            dmrIdEl.style.display = 'none';
-          }
-        }
-        if (distBar && distText) {
-          distBar.style.display = 'block';
-          distText.textContent = `${a.distKm.toLocaleString()} km • ${a.bearing}°`;
-        }
-        if (pList) {
-          pList.innerHTML = s.primaryHistory.map(row => {
-            const durTxt = row.isLive ? `${Math.max(0, Math.floor((Date.now() - row.ts) / 1000))}s` : row.dur;
-            return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}">
-              <div class="tm-call-cell">
-                ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
-                <span>${row.call}</span>
-              </div>
-              <div class="tm-truncate">${row.name}</div>
-              <div class="tm-truncate tm-mono tm-master">M: ${row.master}</div>
-              <div class="tm-right tm-mono">${durTxt}</div>
-              <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}">${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
-            </div>`;
-          }).join('');
-        }
-      }
-
-      if (sList && hasSecondary) {
-        if (s.secondaryHistory.length === 0) {
-          sList.innerHTML = `<div class="tm-empty">Waiting on TG ${s.secondaryTgs.join(', ')}…</div>`;
-        } else {
-          sList.innerHTML = s.secondaryHistory.map(row => `
-            <div class="tm-s-row${row.isLive ? ' is-live' : ''}" data-promote="${row.tgNum}">
-              <div class="tm-call-cell">
-                ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
-                <span>${row.call}</span>
-              </div>
-              <div class="tm-right tm-mono">${row.tgNum}</div>
-              <div class="tm-right tm-mono${row.isLive ? ' tm-live-txt' : ''}">${row.isLive ? 'LIVE' : formatAgo(row.ts)}</div>
-            </div>
-          `).join('');
-          sList.querySelectorAll('.tm-s-row').forEach(el => {
-            el.addEventListener('click', () => api.setPrimaryTg(el.getAttribute('data-promote')));
-          });
-        }
-      }
-    }
-
-    const unsub = api.onUpdate((s) => {
-      state = s;
-      renderControls(s);
-      renderData(s);
-    });
-
-    const clockEl = r('clock');
-    if (clockEl) clockEl.textContent = formatClock(new Date());
-    clockIv = setInterval(() => {
-      const c = r('clock');
-      if (c) c.textContent = formatClock(new Date());
-      if (state.active || state.primaryHistory.length || state.secondaryHistory.length) renderData(state);
-    }, 1000);
-
-    return function unmount() {
-      unsub();
-      if (clockIv) clearInterval(clockIv);
-      if (primaryBadge) primaryBadge.removeEventListener('click', onPrimaryBadgeClick);
-      if (secondaryBadge) secondaryBadge.removeEventListener('click', onSecondaryBadgeClick);
-      if (listenBtn) listenBtn.removeEventListener('click', onListen);
-      if (themeSel) themeSel.removeEventListener('change', onThemeChange);
-      if (cfgBtn) cfgBtn.removeEventListener('click', openCfg);
-      if (cfgCloseBtn) cfgCloseBtn.removeEventListener('click', closeCfg);
-      if (cfgCancelBtn) cfgCancelBtn.removeEventListener('click', closeCfg);
-      if (cfgSaveBtn) cfgSaveBtn.removeEventListener('click', saveCfg);
-      if (cfgDetectBtn) cfgDetectBtn.removeEventListener('click', onDetectGrid);
-      if (cfgBackdrop) cfgBackdrop.removeEventListener('click', onBackdropClick);
-      document.removeEventListener('click', onDocClick);
-      document.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('resize', onResize);
     };
   }
 
-  window.__tmComponentsV2 = { mount };
+  window.__tmConfigModalV2 = { mountConfigModal };
 })();
