@@ -21,12 +21,15 @@
     channels: 'talkmap_channels_v1',
     primaryTg: 'talkmap_primary_tg_v1',
     secondaryTgs: 'talkmap_secondary_tgs_v1',
+    secondaryHistory: 'talkmap_secondary_history_v1',
     theme: 'talkmap_theme_v1',
     layout: 'talkmap_layout_v1',
     idCache: 'talkmap_radioid_cache_v1',
     geoCache: 'talkmap_hamdb_cache_v1',
     worldMap: 'webtion_world_110m_v1'
   };
+
+  const SEC_HIST_MAX_AGE_MS = 6 * 60 * 60 * 1000; // 6 hours
 
   const DEFAULT_CONFIG = {
     appName: 'TalkMap',
@@ -754,6 +757,7 @@
   // =========================================================================
   function createStore(cfg) {
     const savedGrid = lsGet(LS.homeGrid, cfg.homeGrid);
+    const maxSec = cfg.maxSecondaryHistory || 12;
 
     let savedChannels = Array.isArray(cfg.channels) ? cfg.channels : [];
     try {
@@ -773,6 +777,28 @@
       savedSecondary = JSON.parse(rawSec).map(normalizeTg).filter(Boolean);
     } catch {}
 
+    function loadSecondaryHistory() {
+      try {
+        const raw = lsGet(LS.secondaryHistory, '[]');
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        const cutoff = Date.now() - SEC_HIST_MAX_AGE_MS;
+        return parsed
+          .filter(r => r && typeof r.ts === 'number' && r.ts >= cutoff)
+          .slice(0, maxSec)
+          .map(r => ({ ...r, isLive: false }));
+      } catch {
+        return [];
+      }
+    }
+
+    function saveSecondaryHistory(list) {
+      const trimmed = (list || [])
+        .slice(0, maxSec)
+        .map(r => ({ ...r, isLive: false }));
+      lsSet(LS.secondaryHistory, JSON.stringify(trimmed));
+    }
+
     const state = {
       appName: cfg.appName,
       homeGrid: savedGrid,
@@ -787,7 +813,7 @@
       isTx: false,
       active: null,
       primaryHistory: [],
-      secondaryHistory: []
+      secondaryHistory: loadSecondaryHistory()
     };
 
     const listeners = new Set();
@@ -871,6 +897,7 @@
         state.secondaryTgs.push(clean);
       }
       lsSet(LS.secondaryTgs, JSON.stringify(state.secondaryTgs));
+      saveSecondaryHistory(state.secondaryHistory);
       emit();
     }
 
@@ -901,7 +928,6 @@
     }
 
     function enrichActiveLocationAndWeather(cs, tgNum) {
-      // 1. Fetch exact HamDB coordinates
       resolveCallsignGeo(cs, (exact) => {
         if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
         const { km, brg } = haversine(state.homeCoord, { lat: exact.lat, lon: exact.lon });
@@ -914,7 +940,6 @@
         state.active.bearing = brg;
         emit();
 
-        // 2. Re-fetch weather + timezone at exact coordinates
         resolveWeather(exact.lat, exact.lon, (wx) => {
           if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
           state.active.weather = wx;
@@ -923,7 +948,6 @@
         });
       });
 
-      // Kick off immediate weather lookup from initial prefix coordinates too
       if (state.active && state.active.cs === cs && state.active.tgNum === tgNum) {
         const { lat, lon } = state.active.coord;
         resolveWeather(lat, lon, (wx) => {
@@ -1024,6 +1048,7 @@
         if (existing) {
           existing.isLive = false;
           existing.ts = now;
+          saveSecondaryHistory(state.secondaryHistory);
           emit();
         }
         return;
@@ -1033,6 +1058,7 @@
       state.secondaryHistory.forEach(r => {
         if (r.tgNum === info.tgNum && r.isLive) { r.isLive = false; r.ts = now; }
       });
+      state.secondaryHistory = state.secondaryHistory.filter(r => !(r.tgNum === info.tgNum && r.call === info.cs));
       state.secondaryHistory.unshift({
         call: info.cs,
         iso: geo.iso,
@@ -1040,9 +1066,10 @@
         ts: now,
         isLive: true
       });
-      if (state.secondaryHistory.length > cfg.maxSecondaryHistory) {
-        state.secondaryHistory.length = cfg.maxSecondaryHistory;
+      if (state.secondaryHistory.length > maxSec) {
+        state.secondaryHistory.length = maxSec;
       }
+      saveSecondaryHistory(state.secondaryHistory);
       emit();
     }
 
@@ -1087,6 +1114,11 @@
       if ((!cs || cs.toUpperCase() === 'UNKNOWN') && id && idCache[id]) {
         cs = idCache[id].callsign;
         if (!name) name = idCache[id].name;
+      }
+
+      if ((!cs || cs.toUpperCase() === 'UNKNOWN') && isSecondary) {
+        const fallbackCs = (id && id !== '0') ? `ID ${id}` : `TG ${tgNum}`;
+        handleSecondaryEvent({ id, cs: fallbackCs, tgNum }, false);
       }
 
       if (!cs || cs.toUpperCase() === 'UNKNOWN') {
