@@ -49,8 +49,9 @@
     const useV2 = new URLSearchParams(window.location.search).get('engine') === 'v2';
     const files = useV2
       ? ['./services.js?v=v2', './components.js?v=v2', './core-v2.js?v=v2']
-      : ['./core.js'];
-
+      /* : ['./core.js']; */
+      : ['./services.js?v=v2', './components.js?v=v2', './core-v2.js?v=v2']
+    
     function loadNext(i) {
       if (i >= files.length) return;
       const s = document.createElement('script');
