@@ -42,7 +42,6 @@
   --tm-map-grid: rgba(212, 212, 216, 0.06);
   --tm-map-arc: rgba(125, 211, 252, 0.85);
   --tm-map-pulse: 52, 211, 153;
-  --tm-call-grad: linear-gradient(90deg, #ffffff, #7dd3fc, #34d399);
 }
 
 /* Midnight: the original navy */
@@ -65,7 +64,6 @@
   --tm-map-grid: rgba(56, 189, 248, 0.07);
   --tm-map-arc: rgba(56, 189, 248, 0.85);
   --tm-map-pulse: 16, 185, 129;
-  --tm-call-grad: linear-gradient(90deg, #7dd3fc, #38bdf8, #34d399);
 }
 
 :host([data-theme="slate"]) {
@@ -87,7 +85,6 @@
   --tm-map-grid: rgba(56, 189, 248, 0.07);
   --tm-map-arc: rgba(56, 189, 248, 0.85);
   --tm-map-pulse: 16, 185, 129;
-  --tm-call-grad: linear-gradient(90deg, #93c5fd, #a5b4fc, #c4b5fd);
 }
 
 :host([data-theme="amber"]) {
@@ -109,7 +106,6 @@
   --tm-map-grid: rgba(251, 191, 36, 0.08);
   --tm-map-arc: rgba(251, 191, 36, 0.85);
   --tm-map-pulse: 74, 222, 128;
-  --tm-call-grad: linear-gradient(90deg, #fde68a, #fbbf24, #fb923c);
 }
 
 /* Green: phosphor-scope shack at night */
@@ -132,7 +128,6 @@
   --tm-map-grid: rgba(74, 222, 128, 0.09);
   --tm-map-arc: rgba(163, 230, 53, 0.88);
   --tm-map-pulse: 163, 230, 53;
-  --tm-call-grad: linear-gradient(90deg, #bef264, #4ade80, #2dd4bf);
 }
 
 /* Colorful: aurora violet, pink, cyan and gold */
@@ -155,7 +150,6 @@
   --tm-map-grid: rgba(244, 114, 182, 0.09);
   --tm-map-arc: rgba(250, 204, 21, 0.9);
   --tm-map-pulse: 250, 204, 21;
-  --tm-call-grad: linear-gradient(90deg, #22d3ee, #a78bfa, #f472b6, #facc15);
 }
 
 :host([data-theme="light"]) {
@@ -177,7 +171,6 @@
   --tm-map-grid: rgba(15, 23, 42, 0.08);
   --tm-map-arc: rgba(2, 132, 199, 0.85);
   --tm-map-pulse: 5, 150, 105;
-  --tm-call-grad: linear-gradient(90deg, #0369a1, #4f46e5, #047857);
 }
 
 /* Bright: daylight white with cobalt */
@@ -200,7 +193,6 @@
   --tm-map-grid: rgba(29, 78, 216, 0.08);
   --tm-map-arc: rgba(234, 88, 12, 0.9);
   --tm-map-pulse: 234, 88, 12;
-  --tm-call-grad: linear-gradient(90deg, #1d4ed8, #7c3aed, #c2410c);
 }
 
 /* 3. Layout ------------------------------------------------------------- */
@@ -351,6 +343,12 @@
   width: 100%;
   max-width: 440px;
   padding: 12px 14px;
+}
+
+/* Red glow for as long as someone is talking (needs .is-live on the card) */
+.tm-talker-card.is-live {
+  border-color: #ef4444;
+  box-shadow: 0 0 0 1px #ef4444, 0 0 18px 3px rgba(239, 68, 68, 0.55);
 }
 
 .tm-card-top {
@@ -568,14 +566,18 @@
   font-weight: 700;
 }
 
-/* 7. Callsign gradient -------------------------------------------------- */
+/* 7. Callsign shade -------------------------------------------------- */
 
 @supports ((-webkit-background-clip: text) or (background-clip: text)) {
   .tm-callsign {
-    width: fit-content;      /* full gradient shows even on short callsigns */
+    width: fit-content;      /* keep the text box as wide as the callsign */
     max-width: 100%;
     padding-bottom: 0.08em;  /* stops the clip trimming tails like Q */
-    background-image: var(--tm-call-grad);
+    background-image: linear-gradient(
+      180deg,
+      var(--tm-text) 25%,
+      color-mix(in srgb, var(--tm-text) 60%, var(--tm-accent))
+    );
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
