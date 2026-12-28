@@ -52,7 +52,7 @@
     padding: 8px 14px;
     gap: 10px;
     overflow-x: auto;
-    overflow-y: visible;
+    overflow-y: hidden;
     scrollbar-width: none;
     scroll-behavior: smooth;
   }
@@ -140,19 +140,22 @@
     cursor: pointer;
   }
 
-  .tm-sec-wrap { position: relative; }
+  .tm-sec-wrap {
+    position: relative;
+    z-index: 40;
+    flex-shrink: 0;
+  }
   .tm-sec-popover {
     display: none;
-    position: absolute;
-    top: calc(100% + 8px);
-    left: 0;
+    position: fixed;
     min-width: 220px;
+    max-width: min(320px, calc(100vw - 20px));
     background: var(--tm-popover-bg);
     border: 1px solid var(--tm-border);
     border-radius: 10px;
     padding: 10px;
-    box-shadow: 0 12px 28px rgba(0,0,0,0.45);
-    z-index: 50;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    z-index: 9999;
   }
   .tm-sec-popover.open { display: block; }
   .tm-sec-pop-title {
@@ -530,10 +533,6 @@
 
           <div class="tm-sec-wrap">
             <button class="tm-btn" id="tmSecToggleBtn" type="button">👁 2nd (0)</button>
-            <div class="tm-sec-popover" id="tmSecPopover">
-              <div class="tm-sec-pop-title">Toggle Secondary TGs</div>
-              <div class="tm-sec-grid" id="tmSecGrid"></div>
-            </div>
           </div>
         </div>
 
@@ -549,6 +548,11 @@
         </div>
       </header>
       <button class="tm-bar-arrow right" id="tmBarRight" type="button" aria-label="Scroll right">»</button>
+
+      <div class="tm-sec-popover" id="tmSecPopover">
+        <div class="tm-sec-pop-title">Toggle Secondary TGs</div>
+        <div class="tm-sec-grid" id="tmSecGrid"></div>
+      </div>
     </div>
 
     <main class="tm-main">
@@ -662,10 +666,21 @@
     }
   }
 
-  // Topbar horizontal scroll guides
+  // Topbar horizontal scroll guides & secondary popover positioning
   const topbar = $('tmTopbar');
   const barLeft = $('tmBarLeft');
   const barRight = $('tmBarRight');
+  const secBtn = $('tmSecToggleBtn');
+  const secPop = $('tmSecPopover');
+
+  function positionSecPopover() {
+    if (!secBtn || !secPop) return;
+    const r = secBtn.getBoundingClientRect();
+    const popWidth = Math.min(320, window.innerWidth - 20);
+    const left = Math.max(10, Math.min(window.innerWidth - popWidth - 10, Math.round(r.left)));
+    secPop.style.top = `${Math.round(r.bottom + 8)}px`;
+    secPop.style.left = `${left}px`;
+  }
 
   function updateBarArrows() {
     if (!topbar) return;
@@ -680,7 +695,10 @@
   barRight.addEventListener('click', () => {
     topbar.scrollBy({ left: 220, behavior: 'smooth' });
   });
-  topbar.addEventListener('scroll', updateBarArrows);
+  topbar.addEventListener('scroll', () => {
+    updateBarArrows();
+    if (secPop.classList.contains('open')) positionSecPopover();
+  });
   topbar.addEventListener('wheel', (e) => {
     if (topbar.scrollWidth > topbar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
       e.preventDefault();
@@ -789,8 +807,8 @@
     }
 
     // Secondary toggle button + popover buttons
-    $('tmSecToggleBtn').textContent = `👁 2nd (${s.secondaryTgs.length})`;
-    $('tmSecToggleBtn').classList.toggle('sec-active', s.secondaryTgs.length > 0);
+    secBtn.textContent = `👁 2nd (${s.secondaryTgs.length})`;
+    secBtn.classList.toggle('sec-active', s.secondaryTgs.length > 0);
     const sGrid = $('tmSecGrid');
     sGrid.innerHTML = s.channels.map(ch => {
       const isSec = s.secondaryTgs.includes(ch.tg);
@@ -801,7 +819,10 @@
       btn.addEventListener('click', () => api.toggleSecondaryTg(btn.getAttribute('data-stg')));
     });
 
-    requestAnimationFrame(updateBarArrows);
+    requestAnimationFrame(() => {
+      updateBarArrows();
+      if (secPop.classList.contains('open')) positionSecPopover();
+    });
   }
 
   function renderData(s) {
@@ -942,13 +963,19 @@
   });
 
   // Popover & Listen controls
-  $('tmSecToggleBtn').addEventListener('click', (e) => {
+  secBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    $('tmSecPopover').classList.toggle('open');
+    const willOpen = !secPop.classList.contains('open');
+    secPop.classList.toggle('open', willOpen);
+    if (willOpen) positionSecPopover();
   });
-  root.addEventListener('click', (e) => {
-    if (!e.target.closest('.tm-sec-wrap')) $('tmSecPopover').classList.remove('open');
-  });
+  const onDocClick = (e) => {
+    if (!e.composedPath().includes(secBtn) && !e.composedPath().includes(secPop)) {
+      secPop.classList.remove('open');
+    }
+  };
+  document.addEventListener('click', onDocClick);
+
   $('tmListenBtn').addEventListener('click', () => {
     if (state.primaryTg) api.openHoseline(state.primaryTg);
   });
@@ -976,6 +1003,7 @@
     canvas.height = Math.floor(window.innerHeight * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     updateBarArrows();
+    if (secPop.classList.contains('open')) positionSecPopover();
   }
   window.addEventListener('resize', resize);
   resize();
@@ -1109,6 +1137,7 @@
     clearInterval(clockIv);
     if (rafId) cancelAnimationFrame(rafId);
     window.removeEventListener('resize', resize);
+    document.removeEventListener('click', onDocClick);
   };
 })();
 </script>
