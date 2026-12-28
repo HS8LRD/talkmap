@@ -72,7 +72,7 @@
 
     let state = api.getState();
     let openPicker = null; // 'primary' | 'secondary' | null
-    let editingSlot = null; // { mode, idx, tg } | null
+    let editingSlot = null; // { idx, tg } | null
     let clockIv = null;
 
     if (slotTopbar) {
@@ -94,7 +94,10 @@
             font-weight: 600; font-size: 0.95rem;
           }
           .tm-cfg-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+          .tm-cfg-field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
           .tm-cfg-field label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--tm-muted); }
+          .tm-cfg-detect { padding: 2px 8px; font-size: 0.72rem; }
+          .tm-cfg-geo-status { font-size: 0.72rem; color: var(--tm-muted); min-height: 1em; }
           .tm-cfg-input {
             background: var(--tm-surface); color: var(--tm-text); border: 1px solid var(--tm-border);
             border-radius: 8px; padding: 8px 10px; font-size: 0.9rem;
@@ -184,8 +187,12 @@
                 <input id="tmCfgCallsign" class="tm-cfg-input" data-ref="cfgCallsign" type="text" maxlength="12" placeholder="e.g. A65IV" />
               </div>
               <div class="tm-cfg-field">
-                <label for="tmCfgGrid">Location (Maidenhead Grid)</label>
+                <div class="tm-cfg-field-row">
+                  <label for="tmCfgGrid">Location (Maidenhead Grid)</label>
+                  <button class="tm-btn tm-cfg-detect" data-ref="cfgDetectBtn" type="button">Detect</button>
+                </div>
                 <input id="tmCfgGrid" class="tm-cfg-input" data-ref="cfgGrid" type="text" maxlength="6" placeholder="e.g. LL75NB" />
+                <div class="tm-cfg-geo-status" data-ref="cfgGeoStatus"></div>
               </div>
               <div class="tm-cfg-actions">
                 <button class="tm-btn" data-ref="cfgCancelBtn" type="button">Cancel</button>
@@ -266,6 +273,8 @@
     const cfgCloseBtn = r('cfgCloseBtn');
     const cfgCancelBtn = r('cfgCancelBtn');
     const cfgSaveBtn = r('cfgSaveBtn');
+    const cfgDetectBtn = r('cfgDetectBtn');
+    const cfgGeoStatus = r('cfgGeoStatus');
     const cfgCallsign = r('cfgCallsign');
     const cfgGrid = r('cfgGrid');
     const primaryBadge = r('primaryBadge');
@@ -275,6 +284,12 @@
     const tgPopGrid = r('tgPopGrid');
     const tmRoot = root.querySelector('.tm-root');
     const tmBottom = root.querySelector('.tm-bottom');
+
+    function setGeoStatus(msg, isErr = false) {
+      if (!cfgGeoStatus) return;
+      cfgGeoStatus.textContent = msg || '';
+      cfgGeoStatus.style.color = isErr ? 'var(--tm-live, #ef4444)' : 'var(--tm-muted)';
+    }
 
     function positionPopover(anchorEl) {
       if (!anchorEl || !tgPopover) return;
@@ -424,11 +439,50 @@
       if (themeSel) api.setTheme(themeSel.value);
     };
 
+    const onDetectGrid = () => {
+      if (!navigator.geolocation) {
+        setGeoStatus('Geolocation is not supported in this browser.', true);
+        return;
+      }
+      const svc = window.__tmServicesV2;
+      if (!svc || typeof svc.latLonToMaidenhead !== 'function') {
+        setGeoStatus('Grid converter unavailable.', true);
+        return;
+      }
+      if (cfgDetectBtn) cfgDetectBtn.disabled = true;
+      setGeoStatus('Detecting location…');
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude } = pos.coords;
+          const grid = svc.latLonToMaidenhead(latitude, longitude);
+          if (cfgGrid && grid) {
+            cfgGrid.value = grid;
+            setGeoStatus(`Detected ${grid} (${latitude.toFixed(3)}, ${longitude.toFixed(3)})`);
+          } else {
+            setGeoStatus('Could not compute grid from coordinates.', true);
+          }
+          if (cfgDetectBtn) cfgDetectBtn.disabled = false;
+        },
+        (err) => {
+          const msg =
+            err.code === 1 ? 'Location permission denied.' :
+            err.code === 2 ? 'Position unavailable.' :
+            err.code === 3 ? 'Location request timed out.' :
+            'Failed to detect location.';
+          setGeoStatus(msg, true);
+          if (cfgDetectBtn) cfgDetectBtn.disabled = false;
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+      );
+    };
+
     const openCfg = () => {
       if (!cfgBackdrop) return;
       const s = api.getState();
       if (cfgCallsign) cfgCallsign.value = s.myCallsign || '';
       if (cfgGrid) cfgGrid.value = s.homeGrid || '';
+      setGeoStatus('');
       cfgBackdrop.classList.add('open');
       if (cfgCallsign) cfgCallsign.focus();
     };
@@ -465,6 +519,7 @@
     if (cfgCloseBtn) cfgCloseBtn.addEventListener('click', closeCfg);
     if (cfgCancelBtn) cfgCancelBtn.addEventListener('click', closeCfg);
     if (cfgSaveBtn) cfgSaveBtn.addEventListener('click', saveCfg);
+    if (cfgDetectBtn) cfgDetectBtn.addEventListener('click', onDetectGrid);
     if (cfgBackdrop) cfgBackdrop.addEventListener('click', onBackdropClick);
     document.addEventListener('click', onDocClick);
     document.addEventListener('keydown', onKeyDown);
@@ -643,6 +698,7 @@
       if (cfgCloseBtn) cfgCloseBtn.removeEventListener('click', closeCfg);
       if (cfgCancelBtn) cfgCancelBtn.removeEventListener('click', closeCfg);
       if (cfgSaveBtn) cfgSaveBtn.removeEventListener('click', saveCfg);
+      if (cfgDetectBtn) cfgDetectBtn.removeEventListener('click', onDetectGrid);
       if (cfgBackdrop) cfgBackdrop.removeEventListener('click', onBackdropClick);
       document.removeEventListener('click', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
