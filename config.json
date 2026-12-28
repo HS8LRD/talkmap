@@ -7,8 +7,8 @@
   "socketUrl": "https://api.brandmeister.network",
   "socketPath": "/lh/socket.io",
   "watchdogMs": 180000,
-  "maxPrimaryHistory": 15,
-  "maxSecondaryHistory": 12,
+  "maxPrimaryHistory": 100,
+  "maxSecondaryHistory": 100,
   "worldAtlasUrl": "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json",
   "channels": [
     { "id": "91",  "label": "WW 91",   "tg": "91" },
