@@ -1,5 +1,35 @@
-<!-- TalkMap v2 Layout: Blue Globe (full-screen background canvas, world-map-v2 card positions) -->
+<!-- TalkMap v2 Layout: Blue Globe (world-map-v2 card positions + 2x TX zoom orthographic globe) -->
 <style>
+  .tm-overlay {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) 40vh;
+    height: 100%;
+    min-height: 100%;
+    gap: 12px;
+  }
+
+  [data-tm="topbar"] {
+    align-self: start;
+  }
+
+  [data-tm="hero"] {
+    width: 100%;
+    max-width: 1120px;
+    align-self: start;
+    justify-self: start;
+  }
+
+  .tm-bottom {
+    height: 100%;
+    min-height: 220px;
+    align-self: stretch;
+  }
+
+  .tm-bottom .tm-list {
+    max-height: none;
+    flex: 1 1 auto;
+  }
+
   .tm-globe-pill {
     position: fixed;
     left: 50%;
@@ -15,6 +45,12 @@
     font-size: 0.74rem;
     white-space: nowrap;
     pointer-events: none;
+  }
+
+  @media (max-width: 900px) {
+    .tm-overlay {
+      grid-template-rows: auto auto minmax(0, 1fr) 40dvh;
+    }
   }
 </style>
 
@@ -50,16 +86,81 @@
   const mountFn = window.__tmComponentsV2 && window.__tmComponentsV2.mount;
   const unmountComponents = typeof mountFn === 'function' ? mountFn(root, api) : null;
 
+  const LS_WORLD = 'webtion_world_110m_v1';
   let worldRings = [];
-  if (typeof api.loadWorldRings === 'function') {
-    api.loadWorldRings()
-      .then((rings) => {
-        if (Array.isArray(rings)) worldRings = rings;
-      })
-      .catch(() => {});
+
+  function decodeTopo(topo) {
+    if (!topo || !topo.transform || !Array.isArray(topo.arcs) || !topo.objects) return [];
+    const tf = topo.transform;
+    const decodedArcs = topo.arcs.map((arc) => {
+      let x = 0;
+      let y = 0;
+      return arc.map((pt) => {
+        x += pt[0];
+        y += pt[1];
+        return [x * tf.scale[0] + tf.translate[0], y * tf.scale[1] + tf.translate[1]];
+      });
+    });
+    const stitch = (indices) => {
+      const out = [];
+      for (const idx of indices) {
+        const arc = idx < 0 ? decodedArcs[~idx].slice().reverse() : decodedArcs[idx];
+        for (let i = out.length ? 1 : 0; i < arc.length; i++) out.push(arc[i]);
+      }
+      return out;
+    };
+    const rings = [];
+    const obj = topo.objects.land || topo.objects.countries;
+    const geoms = (obj && obj.geometries) || (obj ? [obj] : []);
+    for (const g of geoms) {
+      if (!g) continue;
+      if (g.type === 'Polygon' && Array.isArray(g.arcs) && g.arcs[0]) {
+        rings.push(stitch(g.arcs[0]));
+      } else if (g.type === 'MultiPolygon' && Array.isArray(g.arcs)) {
+        for (const poly of g.arcs) {
+          if (poly && poly[0]) rings.push(stitch(poly[0]));
+        }
+      }
+    }
+    return rings;
   }
 
-  let state = api.getState();
+  async function initWorldRings() {
+    if (typeof api.loadWorldRings === 'function') {
+      try {
+        const rings = await api.loadWorldRings();
+        if (Array.isArray(rings) && rings.length) {
+          worldRings = rings;
+          return;
+        }
+      } catch {}
+    }
+
+    try {
+      const cached = localStorage.getItem(LS_WORLD);
+      if (cached) {
+        const rings = decodeTopo(JSON.parse(cached));
+        if (rings.length) {
+          worldRings = rings;
+          return;
+        }
+      }
+    } catch {}
+
+    try {
+      const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+      if (res.ok) {
+        const topo = await res.json();
+        try { localStorage.setItem(LS_WORLD, JSON.stringify(topo)); } catch {}
+        const rings = decodeTopo(topo);
+        if (rings.length) worldRings = rings;
+      }
+    } catch {}
+  }
+
+  initWorldRings();
+
+  let state = api.getState ? api.getState() : {};
   const homeFallback = { lat: 25.2048, lon: 55.2708 };
 
   function getHome(s) {
@@ -79,21 +180,23 @@
   let curZoom = 1.0;
   let rafId = null;
 
-  const unsubscribe = api.onUpdate((nextState) => {
-    state = nextState;
-    const active = state.active;
-    const hasCoords = active && Number.isFinite(active.lat) && Number.isFinite(active.lon);
+  const unsubscribe = typeof api.onUpdate === 'function'
+    ? api.onUpdate((nextState) => {
+        state = nextState || {};
+        const active = state.active;
+        const hasCoords = active && Number.isFinite(active.lat) && Number.isFinite(active.lon);
 
-    if (pill) {
-      if (hasCoords && state.isTx) {
-        const distTxt = Number.isFinite(active.distKm) ? ` • ${active.distKm.toLocaleString()} km` : '';
-        pill.textContent = `${active.cs || 'LIVE'}${distTxt}`;
-        pill.style.display = 'block';
-      } else {
-        pill.style.display = 'none';
-      }
-    }
-  });
+        if (pill) {
+          if (hasCoords && state.isTx) {
+            const distTxt = Number.isFinite(active.distKm) ? ` • ${active.distKm.toLocaleString()} km` : '';
+            pill.textContent = `${active.cs || 'LIVE'}${distTxt}`;
+            pill.style.display = 'block';
+          } else {
+            pill.style.display = 'none';
+          }
+        }
+      })
+    : null;
 
   function shortestLonDelta(from, to) {
     return ((to - from + 540) % 360) - 180;
@@ -217,7 +320,7 @@
         const baseR = Math.max(40, Math.min(w, h) * 0.31);
         const r = baseR * curZoom;
 
-        // Soft atmospheric halo (no card border)
+        // Frameless atmospheric rim glow
         const halo = ctx.createRadialGradient(cx, cy, r * 0.92, cx, cy, r + 18);
         halo.addColorStop(0, palette.stroke || 'rgba(56, 189, 248, 0.36)');
         halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
@@ -263,7 +366,7 @@
           ctx.stroke();
         }
 
-        // Coastlines (broken cleanly at the limb, no straight chords)
+        // Horizon-safe coastlines
         if (worldRings.length) {
           drawRings(
             curLat,
