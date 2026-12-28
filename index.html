@@ -1,49 +1,57 @@
 <!DOCTYPE html>
+
 <html lang="en">
+
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>TalkMap — BrandMeister DMR Monitor</title>
-  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-  <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      background: #050a14;
-      overflow: hidden;
-      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
-    }
-    #tmHost {
-      display: block;
-      width: 100vw;
-      height: 100vh;
-    }
-  </style>
+
+<meta charset="UTF-8" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+
+<title>TalkMap — BrandMeister DMR Monitor</title>
+
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+<style>
+
+html, body {
+
+margin: 0;
+
+padding: 0;
+
+width: 100%;
+
+height: 100%;
+
+background: #050a14;
+
+overflow: hidden;
+
+font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+
+}
+
+#tmHost {
+
+display: block;
+
+width: 100vw;
+
+height: 100vh;
+
+}
+
+</style>
+
 </head>
+
 <body>
-  <div id="tmHost" data-theme="dark"></div>
-  <script>
-    (function () {
-      let wakeLock = null;
-      async function requestWakeLock() {
-        try {
-          if (!('wakeLock' in navigator) || document.hidden) return;
-          if (wakeLock && !wakeLock.released) return;
-          wakeLock = await navigator.wakeLock.request('screen');
-          wakeLock.addEventListener('release', () => { wakeLock = null; });
-        } catch {
-          // Ignored on HTTP or when power saving blocks wake lock
-        }
-      }
-      requestWakeLock();
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) requestWakeLock();
-      });
-      window.addEventListener('pointerdown', requestWakeLock, { once: true });
-    })();
-  </script>
-  <script src="./core.js"></script>
+
+<div id="tmHost" data-theme="dark"></div>
+
+<script src="./core.js"></script>
+
 </body>
+
 </html>
