@@ -296,14 +296,7 @@
     display: none;
   }
   .tm-panel {
-    background: var(--tm-surface);
-    border: 1px solid var(--tm-border);
-    border-radius: 14px;
-    padding: 8px 12px;
-    display: flex;
-    flex-direction: column;
     min-height: 0;
-    overflow: hidden;
   }
   .tm-panel-head {
     display: flex;
@@ -318,10 +311,11 @@
     margin-bottom: 4px;
   }
   .tm-list {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    display: flex;
-    flex-direction: column;
   }
   .tm-list::-webkit-scrollbar { display: none; }
   .tm-empty {
@@ -373,12 +367,95 @@
   .tm-live-txt { color: var(--tm-live); font-weight: 600; }
 
   @media (max-width: 860px), (orientation: portrait) {
-    .tm-overlay { overflow-y: auto; padding: 8px 10px; }
-    .tm-topbar { flex-wrap: wrap; }
-    .tm-talker-card { width: 100%; }
-    .tm-bottom { grid-template-columns: 1fr; max-height: none; }
-    .tm-p-row { grid-template-columns: 110px 1fr 56px 50px; }
-    .tm-p-row .tm-master { display: none; }
+    :host, .tm-root {
+      height: 100dvh;
+      overflow: hidden;
+    }
+    .tm-overlay {
+      height: 100dvh;
+      overflow: hidden;
+      padding: 8px 10px;
+      gap: 8px;
+    }
+
+    /* Top bar wraps cleanly without clipping */
+    .tm-topbar {
+      flex-wrap: wrap;
+      align-items: flex-start;
+      padding: 8px 10px;
+      gap: 6px;
+    }
+    .tm-top-left,
+    .tm-top-right {
+      flex-wrap: wrap;
+      width: 100%;
+      gap: 6px;
+    }
+    .tm-brand {
+      padding-right: 8px;
+      font-size: 0.95rem;
+    }
+    .tm-channels {
+      flex-wrap: wrap;
+      gap: 4px;
+      max-width: 100%;
+    }
+    .tm-btn {
+      padding: 4px 8px;
+      font-size: 0.68rem;
+    }
+    .tm-home-meta {
+      margin-left: auto;
+      font-size: 0.74rem;
+    }
+
+    /* Hero card stays tucked under top bar and yields space to bottom 40% */
+    .tm-main {
+      flex: 1 1 auto;
+      min-height: 0;
+      align-items: flex-start;
+      overflow: hidden;
+    }
+    .tm-talker-card {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 14px;
+    }
+    .tm-callsign {
+      font-size: clamp(1.8rem, 7vw, 2.6rem);
+    }
+
+    /* Bottom 40% budget: 40% primary alone, 20% primary + 20% secondary */
+    .tm-bottom {
+      flex: 0 0 40dvh;
+      height: 40dvh;
+      max-height: 40dvh;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tm-bottom > .tm-panel {
+      flex: 1 1 0;
+      min-height: 0;
+      height: 100%;
+    }
+    .tm-bottom.no-secondary > .tm-panel {
+      flex: 1 1 100%;
+    }
+    .tm-bottom:not(.no-secondary) > .tm-panel {
+      flex: 1 1 50%;
+      height: 50%;
+    }
+
+    .tm-p-row {
+      grid-template-columns: 98px 1fr 52px 48px;
+      gap: 6px;
+      font-size: 0.82rem;
+    }
+    .tm-p-row .tm-master {
+      display: none;
+    }
   }
 </style>
 
