@@ -14,6 +14,9 @@
     box-sizing: border-box;
   }
   .tm-root *, .tm-root *::before, .tm-root *::after { box-sizing: border-box; }
+  .tm-root[data-state="tx"] 
+  .tm-talker-card { border: 2px solid var(--tm-tx-border); 
+                    box-shadow: 0 0 18px var(--tm-tx-glow); }
 
   canvas.tm-map-canvas {
     position: absolute;
