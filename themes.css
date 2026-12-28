@@ -8,9 +8,7 @@
   height: 100%;
   box-sizing: border-box;
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-}
 
-:host([data-theme="dark"]) {
   /* Default (dark) palette */
   --tm-bg: #050a14;
   --tm-bg-grad: #0a1628;
@@ -32,7 +30,7 @@
   --tm-map-pulse: 16, 185, 129;
 }
 
-:host([data-theme="blue"]) {
+:host([data-theme="slate"]) {
   --tm-bg: #0b1120;
   --tm-bg-grad: #1e293b;
   --tm-surface: rgba(30, 41, 59, 0.42);
@@ -65,7 +63,7 @@
   --tm-map-pulse: 74, 222, 128;
 }
 
-:host([data-theme="bright"]) {
+:host([data-theme="light"]) {
   --tm-bg: #eef2f6;
   --tm-bg-grad: #dbe4ee;
   --tm-surface: rgba(255, 255, 255, 0.46);
