@@ -14,7 +14,7 @@
 
   const AVAILABLE_LAYOUTS = [
     'world-map-v2',
-    'world-map'
+    'globe-map'
   ];
 
   async function mountLayout(hostEl, layoutName, api) {
