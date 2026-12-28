@@ -612,12 +612,12 @@
 
   function shortestLonDelta(a, b) { return ((b - a + 540) % 360) - 180; }
   function project(lon, lat, w, h, z = 1) {
-  const mob = w <= 860;
-  const fx = mob ? w * 0.5 : w * 0.62;
-  const fy = mob ? h * 0.48 : h * 0.44;
-  const sx = ((w * (mob ? 1.55 : 1.05)) / 360) * z;
-  return { x: fx + shortestLonDelta(centerLon, lon) * sx, y: fy - (lat - centerLat) * (sx * 1.15), sx };
-}
+    const mob = w <= 860;
+    const fx = mob ? w * 0.5 : w * 0.62;
+    const fy = mob ? h * 0.48 : h * 0.44;
+    const sx = ((w * (mob ? 1.55 : 1.05)) / 360) * z;
+    return { x: fx + shortestLonDelta(centerLon, lon) * sx, y: fy - (lat - centerLat) * (sx * 1.15), sx };
+  }
   function gcPoint(a, b, t) {
     const rad = Math.PI / 180, deg = 180 / Math.PI;
     const lat1 = a.lat * rad, lon1 = a.lon * rad, lat2 = b.lat * rad, lon2 = b.lon * rad;
