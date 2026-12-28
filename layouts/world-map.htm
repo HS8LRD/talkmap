@@ -35,7 +35,12 @@
     gap: 8px;
   }
 
-  /* Top Bar */
+  /* Top Bar + Scroll Guides */
+  .tm-topbar-wrap {
+    position: relative;
+    flex-shrink: 0;
+    z-index: 20;
+  }
   .tm-topbar {
     position: relative;
     display: flex;
@@ -46,14 +51,48 @@
     border-radius: 12px;
     padding: 8px 14px;
     gap: 10px;
-    flex-shrink: 0;
-    z-index: 20;
+    overflow-x: auto;
+    overflow-y: visible;
+    scrollbar-width: none;
+    scroll-behavior: smooth;
   }
+  .tm-topbar::-webkit-scrollbar { display: none; }
+
+  .tm-bar-arrow {
+    position: absolute;
+    top: 1px;
+    bottom: 1px;
+    width: 34px;
+    border: none;
+    color: var(--tm-accent);
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 25;
+    padding: 0;
+  }
+  .tm-bar-arrow.show { display: flex; }
+  .tm-bar-arrow.left {
+    left: 1px;
+    background: linear-gradient(90deg, var(--tm-topbar-bg) 60%, transparent);
+    border-radius: 11px 0 0 11px;
+  }
+  .tm-bar-arrow.right {
+    right: 1px;
+    background: linear-gradient(270deg, var(--tm-topbar-bg) 60%, transparent);
+    border-radius: 0 11px 11px 0;
+  }
+  .tm-bar-arrow:hover { color: var(--tm-text); }
+
   .tm-top-left, .tm-top-right {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: nowrap;
+    flex-shrink: 0;
   }
   .tm-brand {
     display: flex; align-items: center; gap: 6px;
@@ -63,7 +102,7 @@
   }
   .tm-brand-accent { color: var(--tm-accent); }
 
-  .tm-channels { display: flex; align-items: center; gap: 6px; }
+  .tm-channels { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
   .tm-btn {
     padding: 5px 10px;
     border-radius: 6px;
@@ -296,7 +335,14 @@
     display: none;
   }
   .tm-panel {
+    background: var(--tm-surface);
+    border: 1px solid var(--tm-border);
+    border-radius: 14px;
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
     min-height: 0;
+    overflow: hidden;
   }
   .tm-panel-head {
     display: flex;
@@ -309,6 +355,7 @@
     padding-bottom: 6px;
     border-bottom: 1px solid var(--tm-row-border);
     margin-bottom: 4px;
+    flex-shrink: 0;
   }
   .tm-list {
     flex: 1;
@@ -316,6 +363,8 @@
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
+    display: flex;
+    flex-direction: column;
   }
   .tm-list::-webkit-scrollbar { display: none; }
   .tm-empty {
@@ -384,10 +433,7 @@
       align-items: center;
       padding: 6px 8px;
       gap: 6px;
-      overflow-x: auto;
-      scrollbar-width: none;
     }
-    .tm-topbar::-webkit-scrollbar { display: none; }
     .tm-top-left,
     .tm-top-right {
       flex-wrap: nowrap;
@@ -471,35 +517,39 @@
   <canvas class="tm-map-canvas" id="tmCanvas"></canvas>
 
   <div class="tm-overlay">
-    <header class="tm-topbar">
-      <div class="tm-top-left">
-        <div class="tm-brand">
-          <span>((<span class="tm-brand-accent">•</span>))</span>
-          <span id="tmAppName">TalkMap</span>
-        </div>
+    <div class="tm-topbar-wrap">
+      <button class="tm-bar-arrow left" id="tmBarLeft" type="button" aria-label="Scroll left">«</button>
+      <header class="tm-topbar" id="tmTopbar">
+        <div class="tm-top-left">
+          <div class="tm-brand">
+            <span>((<span class="tm-brand-accent">•</span>))</span>
+            <span id="tmAppName">TalkMap</span>
+          </div>
 
-        <div class="tm-channels" id="tmPrimaryBar"></div>
+          <div class="tm-channels" id="tmPrimaryBar"></div>
 
-        <div class="tm-sec-wrap">
-          <button class="tm-btn" id="tmSecToggleBtn" type="button">👁 2nd (0)</button>
-          <div class="tm-sec-popover" id="tmSecPopover">
-            <div class="tm-sec-pop-title">Toggle Secondary TGs</div>
-            <div class="tm-sec-grid" id="tmSecGrid"></div>
+          <div class="tm-sec-wrap">
+            <button class="tm-btn" id="tmSecToggleBtn" type="button">👁 2nd (0)</button>
+            <div class="tm-sec-popover" id="tmSecPopover">
+              <div class="tm-sec-pop-title">Toggle Secondary TGs</div>
+              <div class="tm-sec-grid" id="tmSecGrid"></div>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="tm-top-right">
-        <button class="tm-btn" id="tmListenBtn" type="button" title="Open Hoseline audio">🔊</button>
-        <select class="tm-select" id="tmThemeSelect" title="Theme"></select>
-        <div class="tm-home-meta" id="tmHomeMeta">
-          <span class="tm-grid-badge" id="tmHomeGrid" title="Double-click to edit Maidenhead grid">LL75NB</span>
-          <span>•</span>
-          <span id="tmClock">--:--:--</span>
-          <span class="tm-conn-dot" id="tmConnDot"></span>
+        <div class="tm-top-right">
+          <button class="tm-btn" id="tmListenBtn" type="button" title="Open Hoseline audio">🔊</button>
+          <select class="tm-select" id="tmThemeSelect" title="Theme"></select>
+          <div class="tm-home-meta" id="tmHomeMeta">
+            <span class="tm-grid-badge" id="tmHomeGrid" title="Double-click to edit Maidenhead grid">LL75NB</span>
+            <span>•</span>
+            <span id="tmClock">--:--:--</span>
+            <span class="tm-conn-dot" id="tmConnDot"></span>
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+      <button class="tm-bar-arrow right" id="tmBarRight" type="button" aria-label="Scroll right">»</button>
+    </div>
 
     <main class="tm-main">
       <section class="tm-talker-card">
@@ -611,6 +661,32 @@
       };
     }
   }
+
+  // Topbar horizontal scroll guides
+  const topbar = $('tmTopbar');
+  const barLeft = $('tmBarLeft');
+  const barRight = $('tmBarRight');
+
+  function updateBarArrows() {
+    if (!topbar) return;
+    const maxScroll = topbar.scrollWidth - topbar.clientWidth;
+    barLeft.classList.toggle('show', topbar.scrollLeft > 4);
+    barRight.classList.toggle('show', maxScroll > 4 && topbar.scrollLeft < maxScroll - 4);
+  }
+
+  barLeft.addEventListener('click', () => {
+    topbar.scrollBy({ left: -220, behavior: 'smooth' });
+  });
+  barRight.addEventListener('click', () => {
+    topbar.scrollBy({ left: 220, behavior: 'smooth' });
+  });
+  topbar.addEventListener('scroll', updateBarArrows);
+  topbar.addEventListener('wheel', (e) => {
+    if (topbar.scrollWidth > topbar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      topbar.scrollLeft += e.deltaY;
+    }
+  }, { passive: false });
 
   function renderControls(s) {
     $('tmAppName').textContent = s.appName || 'TalkMap';
@@ -724,6 +800,8 @@
     sGrid.querySelectorAll('button').forEach(btn => {
       btn.addEventListener('click', () => api.toggleSecondaryTg(btn.getAttribute('data-stg')));
     });
+
+    requestAnimationFrame(updateBarArrows);
   }
 
   function renderData(s) {
@@ -897,6 +975,7 @@
     canvas.width = Math.floor(window.innerWidth * dpr);
     canvas.height = Math.floor(window.innerHeight * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    updateBarArrows();
   }
   window.addEventListener('resize', resize);
   resize();
@@ -1032,4 +1111,4 @@
     window.removeEventListener('resize', resize);
   };
 })();
-</script> 
+</script>
