@@ -1,7 +1,7 @@
 /* ==========================================================================
    TalkMap Shared UI Components (v2 isolated namespace)
    Binds the 5 common blocks into any layout via [data-tm="..."] slots:
-   1. title bar (brand, primary TG buttons, 2nd toggle, Hoseline, theme, grid, clock, dot)
+   1. title bar (TalkMap by A65IV, speaker, color selector, clock, dot, cog config)
    2. hero card (flag, DMR ID, callsign, name, location, TG pill, local time, weather, dist)
    3. primary monitor list (header + rows)
    4. secondary monitor list (header + rows)
@@ -62,40 +62,111 @@
     const slotSecondary = q('secondary-panel');
 
     let state = api.getState();
-    let editingChannelIdx = null;
     let clockIv = null;
 
     // 1. Inject shared HTML into whichever slots the layout provides
     if (slotTopbar) {
       slotTopbar.innerHTML = `
+        <style>
+          .tm-cfg-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.6);
+            z-index: 9998;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+          }
+          .tm-cfg-backdrop.open { display: flex; }
+          .tm-cfg-modal {
+            width: min(360px, 100%);
+            background: var(--tm-popover-bg, #0f172a);
+            border: 1px solid var(--tm-border);
+            border-radius: 14px;
+            padding: 18px 20px;
+            box-shadow: 0 20px 48px rgba(0, 0, 0, 0.55);
+            color: var(--tm-text);
+          }
+          .tm-cfg-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--tm-border);
+            font-weight: 600;
+            font-size: 0.95rem;
+          }
+          .tm-cfg-field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-bottom: 12px;
+          }
+          .tm-cfg-field label {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--tm-muted);
+          }
+          .tm-cfg-input {
+            background: var(--tm-surface);
+            color: var(--tm-text);
+            border: 1px solid var(--tm-border);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 0.9rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            text-transform: uppercase;
+            outline: none;
+          }
+          .tm-cfg-input:focus { border-color: var(--tm-accent); }
+          .tm-cfg-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 14px;
+          }
+        </style>
         <div class="tm-topbar-wrap">
-          <button class="tm-bar-arrow left" data-ref="barLeft" type="button" aria-label="Scroll left">«</button>
           <header class="tm-topbar" data-ref="topbar">
             <div class="tm-top-left">
-              <div class="tm-brand">
+              <div class="tm-brand" style="border-right:none;padding-right:0;">
                 <span>((<span class="tm-brand-accent">•</span>))</span>
-                <span data-ref="appName">TalkMap</span>
-              </div>
-              <div class="tm-channels" data-ref="primaryBar"></div>
-              <div class="tm-sec-wrap">
-                <button class="tm-btn" data-ref="secToggleBtn" type="button">👁 2nd (0)</button>
+                <span>TalkMap by A65IV</span>
               </div>
             </div>
             <div class="tm-top-right">
               <button class="tm-btn" data-ref="listenBtn" type="button" title="Open Hoseline audio">🔊</button>
-              <select class="tm-select" data-ref="themeSelect" title="Theme"></select>
+              <select class="tm-select" data-ref="themeSelect" title="Color scheme"></select>
               <div class="tm-home-meta" data-ref="homeMeta">
-                <span class="tm-grid-badge" data-ref="homeGrid" title="Double-click to edit Maidenhead grid">LL75NB</span>
-                <span>•</span>
                 <span data-ref="clock">--:--:--</span>
                 <span class="tm-conn-dot" data-ref="connDot"></span>
               </div>
+              <button class="tm-btn" data-ref="cfgBtn" type="button" title="Configuration">⚙️</button>
             </div>
           </header>
-          <button class="tm-bar-arrow right" data-ref="barRight" type="button" aria-label="Scroll right">»</button>
-          <div class="tm-sec-popover" data-ref="secPopover">
-            <div class="tm-sec-pop-title">Toggle Secondary TGs</div>
-            <div class="tm-sec-grid" data-ref="secGrid"></div>
+
+          <div class="tm-cfg-backdrop" data-ref="cfgBackdrop">
+            <div class="tm-cfg-modal" role="dialog" aria-modal="true" aria-label="Configuration">
+              <div class="tm-cfg-head">
+                <span>Configuration</span>
+                <button class="tm-btn" data-ref="cfgCloseBtn" type="button">✕</button>
+              </div>
+              <div class="tm-cfg-field">
+                <label for="tmCfgCallsign">My Callsign</label>
+                <input id="tmCfgCallsign" class="tm-cfg-input" data-ref="cfgCallsign" type="text" maxlength="12" placeholder="e.g. A65IV" />
+              </div>
+              <div class="tm-cfg-field">
+                <label for="tmCfgGrid">Location (Maidenhead Grid)</label>
+                <input id="tmCfgGrid" class="tm-cfg-input" data-ref="cfgGrid" type="text" maxlength="6" placeholder="e.g. LL75NB" />
+              </div>
+              <div class="tm-cfg-actions">
+                <button class="tm-btn" data-ref="cfgCancelBtn" type="button">Cancel</button>
+                <button class="tm-btn active" data-ref="cfgSaveBtn" type="button">Save</button>
+              </div>
+            </div>
           </div>
         </div>
       `;
@@ -151,124 +222,60 @@
     }
 
     const r = (name) => root.querySelector(`[data-ref="${name}"]`);
-    const topbar = r('topbar');
-    const barLeft = r('barLeft');
-    const barRight = r('barRight');
-    const secBtn = r('secToggleBtn');
-    const secPop = r('secPopover');
     const themeSel = r('themeSelect');
-    const homeMeta = r('homeMeta');
     const listenBtn = r('listenBtn');
+    const cfgBtn = r('cfgBtn');
+    const cfgBackdrop = r('cfgBackdrop');
+    const cfgCloseBtn = r('cfgCloseBtn');
+    const cfgCancelBtn = r('cfgCancelBtn');
+    const cfgSaveBtn = r('cfgSaveBtn');
+    const cfgCallsign = r('cfgCallsign');
+    const cfgGrid = r('cfgGrid');
     const tmRoot = root.querySelector('.tm-root');
     const tmBottom = root.querySelector('.tm-bottom');
 
-    function positionSecPopover() {
-      if (!secBtn || !secPop) return;
-      const rect = secBtn.getBoundingClientRect();
-      const popWidth = Math.min(320, window.innerWidth - 20);
-      const left = Math.max(10, Math.min(window.innerWidth - popWidth - 10, Math.round(rect.left)));
-      secPop.style.top = `${Math.round(rect.bottom + 8)}px`;
-      secPop.style.left = `${left}px`;
-    }
-
-    function updateBarArrows() {
-      if (!topbar || !barLeft || !barRight) return;
-      const maxScroll = topbar.scrollWidth - topbar.clientWidth;
-      barLeft.classList.toggle('show', topbar.scrollLeft > 4);
-      barRight.classList.toggle('show', maxScroll > 4 && topbar.scrollLeft < maxScroll - 4);
-    }
-
-    // Topbar scroll guides
-    const onBarLeft = () => topbar && topbar.scrollBy({ left: -220, behavior: 'smooth' });
-    const onBarRight = () => topbar && topbar.scrollBy({ left: 220, behavior: 'smooth' });
-    const onTopbarScroll = () => {
-      updateBarArrows();
-      if (secPop && secPop.classList.contains('open')) positionSecPopover();
-    };
-    const onTopbarWheel = (e) => {
-      if (topbar && topbar.scrollWidth > topbar.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-        e.preventDefault();
-        topbar.scrollLeft += e.deltaY;
-      }
-    };
-    if (barLeft) barLeft.addEventListener('click', onBarLeft);
-    if (barRight) barRight.addEventListener('click', onBarRight);
-    if (topbar) {
-      topbar.addEventListener('scroll', onTopbarScroll);
-      topbar.addEventListener('wheel', onTopbarWheel, { passive: false });
-    }
-
-    // Popover & Hoseline
-    const onSecToggle = (e) => {
-      e.stopPropagation();
-      if (!secPop) return;
-      const willOpen = !secPop.classList.contains('open');
-      secPop.classList.toggle('open', willOpen);
-      if (willOpen) positionSecPopover();
-    };
-    const onDocClick = (e) => {
-      if (secPop && secBtn && !e.composedPath().includes(secBtn) && !e.composedPath().includes(secPop)) {
-        secPop.classList.remove('open');
-      }
-    };
     const onListen = () => {
       if (state.primaryTg) api.openHoseline(state.primaryTg);
     };
-    if (secBtn) secBtn.addEventListener('click', onSecToggle);
-    if (listenBtn) listenBtn.addEventListener('click', onListen);
-    document.addEventListener('click', onDocClick);
-
-    // Theme select
     const onThemeChange = () => {
       if (themeSel) api.setTheme(themeSel.value);
     };
-    if (themeSel) themeSel.addEventListener('change', onThemeChange);
 
-    // Double-click Maidenhead grid edit
-    const onGridDblClick = (e) => {
-      const gridEl = e.target.closest('[data-ref="homeGrid"]');
-      if (!gridEl || gridEl.tagName !== 'SPAN') return;
-      e.stopPropagation();
-
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'tm-grid-input';
-      input.value = state.homeGrid;
-      input.maxLength = 6;
-      gridEl.replaceWith(input);
-      input.focus();
-      input.select();
-
-      let done = false;
-      const finish = (commit) => {
-        if (done) return;
-        done = true;
-        const next = input.value.trim().toUpperCase();
-        const restored = document.createElement('span');
-        restored.setAttribute('data-ref', 'homeGrid');
-        restored.className = 'tm-grid-badge';
-        restored.title = 'Double-click to edit Maidenhead grid';
-        restored.textContent = state.homeGrid;
-        input.replaceWith(restored);
-        if (commit && next) api.setHomeGrid(next);
-        renderControls(api.getState());
-      };
-
-      input.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter') finish(true);
-        if (ev.key === 'Escape') finish(false);
-      });
-      input.addEventListener('blur', () => finish(true));
+    const openCfg = () => {
+      if (!cfgBackdrop) return;
+      const s = api.getState();
+      if (cfgCallsign) cfgCallsign.value = s.myCallsign || '';
+      if (cfgGrid) cfgGrid.value = s.homeGrid || '';
+      cfgBackdrop.classList.add('open');
+      if (cfgCallsign) cfgCallsign.focus();
     };
-    if (homeMeta) homeMeta.addEventListener('dblclick', onGridDblClick);
+    const closeCfg = () => cfgBackdrop && cfgBackdrop.classList.remove('open');
+    const saveCfg = () => {
+      if (cfgCallsign && typeof api.setMyCallsign === 'function') {
+        api.setMyCallsign(cfgCallsign.value);
+      }
+      if (cfgGrid) {
+        api.setHomeGrid(cfgGrid.value);
+      }
+      closeCfg();
+    };
+    const onBackdropClick = (e) => { if (e.target === cfgBackdrop) closeCfg(); };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && cfgBackdrop && cfgBackdrop.classList.contains('open')) {
+        closeCfg();
+      }
+    };
+
+    if (listenBtn) listenBtn.addEventListener('click', onListen);
+    if (themeSel) themeSel.addEventListener('change', onThemeChange);
+    if (cfgBtn) cfgBtn.addEventListener('click', openCfg);
+    if (cfgCloseBtn) cfgCloseBtn.addEventListener('click', closeCfg);
+    if (cfgCancelBtn) cfgCancelBtn.addEventListener('click', closeCfg);
+    if (cfgSaveBtn) cfgSaveBtn.addEventListener('click', saveCfg);
+    if (cfgBackdrop) cfgBackdrop.addEventListener('click', onBackdropClick);
+    document.addEventListener('keydown', onKeyDown);
 
     function renderControls(s) {
-      const appNameEl = r('appName');
-      if (appNameEl) appNameEl.textContent = s.appName || 'TalkMap';
-
-      const gridSpan = r('homeGrid');
-      if (gridSpan && gridSpan.tagName === 'SPAN') gridSpan.textContent = s.homeGrid;
-
       const dot = r('connDot');
       if (dot) {
         dot.className = 'tm-conn-dot ' + (s.connState === 'live' ? 'live' : (s.connState === 'err' || s.connState === 'offline') ? 'err' : '');
@@ -280,95 +287,6 @@
         }
         themeSel.value = s.theme;
       }
-
-      const pBar = r('primaryBar');
-      if (pBar && editingChannelIdx === null) {
-        pBar.innerHTML = s.channels.map((ch, idx) => {
-          const act = s.primaryTg === ch.tg ? ' active' : '';
-          return `<button class="tm-btn${act}" data-idx="${idx}" data-ptg="${ch.tg}" type="button" title="Click to monitor • Double-click to change">${ch.label}</button>`;
-        }).join('');
-
-        pBar.querySelectorAll('button').forEach(btn => {
-          const idx = Number(btn.getAttribute('data-idx'));
-          const tg = btn.getAttribute('data-ptg');
-          let clickTimer = null;
-
-          btn.addEventListener('click', (e) => {
-            if (e.detail > 1) return;
-            clearTimeout(clickTimer);
-            clickTimer = setTimeout(() => {
-              if (editingChannelIdx !== null) return;
-              api.setPrimaryTg(tg);
-            }, 220);
-          });
-
-          btn.addEventListener('dblclick', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            clearTimeout(clickTimer);
-            if (editingChannelIdx !== null) return;
-            editingChannelIdx = idx;
-
-            const chSel = document.createElement('select');
-            chSel.className = 'tm-ch-select';
-            const dir = (s.tgDirectory && s.tgDirectory.length) ? s.tgDirectory : s.channels;
-            chSel.innerHTML =
-              dir.map(item => `<option value="${item.tg}" data-label="${item.label}">${item.label} (${item.tg})</option>`).join('') +
-              `<option value="__custom__">Custom TG…</option>`;
-            chSel.value = Array.from(chSel.options).some(o => o.value === tg) ? tg : '__custom__';
-            btn.replaceWith(chSel);
-            chSel.focus();
-
-            let settled = false;
-            const finish = (apply) => {
-              if (settled) return;
-              settled = true;
-              const val = chSel.value;
-              const opt = chSel.options[chSel.selectedIndex];
-              editingChannelIdx = null;
-              if (!apply) { renderControls(api.getState()); return; }
-              if (val === '__custom__') {
-                const customTg = prompt('Enter TG number:', tg);
-                const cleanDigits = (customTg || '').replace(/\D+/g, '');
-                if (!cleanDigits) { renderControls(api.getState()); return; }
-                const customLabel = prompt('Button label:', `TG ${cleanDigits}`);
-                api.updateChannel(idx, cleanDigits, (customLabel || '').trim() || `TG ${cleanDigits}`);
-              } else {
-                api.updateChannel(idx, val, opt ? opt.getAttribute('data-label') : `TG ${val}`);
-              }
-            };
-
-            chSel.addEventListener('change', () => finish(true));
-            chSel.addEventListener('keydown', (ev) => {
-              if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
-              if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
-            });
-            chSel.addEventListener('blur', () => setTimeout(() => finish(false), 120));
-          });
-        });
-      }
-
-      if (secBtn) {
-        secBtn.textContent = `👁 2nd (${s.secondaryTgs.length})`;
-        secBtn.classList.toggle('sec-active', s.secondaryTgs.length > 0);
-      }
-
-      const sGrid = r('secGrid');
-      if (sGrid) {
-        sGrid.innerHTML = s.channels.map(ch => {
-          const isSec = s.secondaryTgs.includes(ch.tg);
-          const isPri = s.primaryTg === ch.tg;
-          return `<button class="tm-btn${isSec ? ' sec-active' : ''}" data-stg="${ch.tg}" type="button">${ch.label}${isPri ? ' ★' : ''}</button>`;
-        }).join('');
-        sGrid.querySelectorAll('button').forEach(btn => {
-          btn.addEventListener('click', () => api.toggleSecondaryTg(btn.getAttribute('data-stg')));
-        });
-      }
-
-      requestAnimationFrame(() => {
-        updateBarArrows();
-        if (secPop && secPop.classList.contains('open')) positionSecPopover();
-      });
     }
 
     function renderData(s) {
@@ -402,7 +320,7 @@
         if (wxEl) wxEl.style.display = 'none';
         if (distBar) distBar.style.display = 'none';
         if (pHead) pHead.textContent = '● PRIMARY — LAST HEARD';
-        if (pList) pList.innerHTML = '<div class="tm-empty">Select a TG button in the top bar to start monitoring.</div>';
+        if (pList) pList.innerHTML = '<div class="tm-empty">No primary TG selected.</div>';
       } else if (!s.active) {
         if (flagEl) flagEl.style.visibility = 'hidden';
         if (dmrIdEl) dmrIdEl.style.display = 'none';
@@ -499,12 +417,6 @@
       renderData(s);
     });
 
-    const onResize = () => {
-      updateBarArrows();
-      if (secPop && secPop.classList.contains('open')) positionSecPopover();
-    };
-    window.addEventListener('resize', onResize);
-
     const clockEl = r('clock');
     if (clockEl) clockEl.textContent = formatClock(new Date());
     clockIv = setInterval(() => {
@@ -516,18 +428,14 @@
     return function unmount() {
       unsub();
       if (clockIv) clearInterval(clockIv);
-      if (barLeft) barLeft.removeEventListener('click', onBarLeft);
-      if (barRight) barRight.removeEventListener('click', onBarRight);
-      if (topbar) {
-        topbar.removeEventListener('scroll', onTopbarScroll);
-        topbar.removeEventListener('wheel', onTopbarWheel);
-      }
-      if (secBtn) secBtn.removeEventListener('click', onSecToggle);
       if (listenBtn) listenBtn.removeEventListener('click', onListen);
       if (themeSel) themeSel.removeEventListener('change', onThemeChange);
-      if (homeMeta) homeMeta.removeEventListener('dblclick', onGridDblClick);
-      document.removeEventListener('click', onDocClick);
-      window.removeEventListener('resize', onResize);
+      if (cfgBtn) cfgBtn.removeEventListener('click', openCfg);
+      if (cfgCloseBtn) cfgCloseBtn.removeEventListener('click', closeCfg);
+      if (cfgCancelBtn) cfgCancelBtn.removeEventListener('click', closeCfg);
+      if (cfgSaveBtn) cfgSaveBtn.removeEventListener('click', saveCfg);
+      if (cfgBackdrop) cfgBackdrop.removeEventListener('click', onBackdropClick);
+      document.removeEventListener('keydown', onKeyDown);
     };
   }
 
