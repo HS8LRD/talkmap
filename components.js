@@ -315,7 +315,6 @@
       slotSecondary.innerHTML = `
         <div class="tm-panel-head">
           <span>● SECONDARY MONITOR</span>
-          <span>CLICK ROW TO PROMOTE</span>
         </div>
         <div class="tm-list" data-ref="secondaryList"></div>
       `;
