@@ -57,6 +57,11 @@
     return `${raw} TG${tg}`;
   }
 
+  function qrzUrl(cs) {
+    const clean = String(cs || '').trim().toUpperCase().split('/')[0];
+    return `https://www.qrz.com/db/${encodeURIComponent(clean)}`;
+  }
+
   function fallbackLatLonToMaidenhead(lat, lon) {
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
     const clampedLon = Math.max(-180, Math.min(179.999999, lon));
@@ -180,6 +185,28 @@
             width: 100%; height: 32px; border-radius: 7px;
             border: 1px solid var(--tm-accent); background: var(--tm-popover-bg, #0f172a);
             color: var(--tm-text); font-size: 0.7rem; font-weight: 600; padding: 0 6px; outline: none;
+          }
+
+          .tm-call-link,
+          .tm-call-link:link,
+          .tm-call-link:visited,
+          .tm-call-link:hover,
+          .tm-call-link:active,
+          .tm-call-link:focus-visible {
+            color: inherit;
+            text-decoration: none;
+            font: inherit;
+            cursor: pointer;
+          }
+          .tm-call-link:hover,
+          .tm-call-link:focus-visible {
+            text-decoration: underline;
+            text-underline-offset: 2px;
+          }
+          .tm-call-link:focus-visible {
+            outline: 2px solid var(--tm-accent);
+            outline-offset: 2px;
+            border-radius: 3px;
           }
         </style>
         <div class="tm-topbar-wrap">
@@ -691,7 +718,7 @@
             return `<div class="tm-p-row${row.isLive ? ' is-live' : ''}">
               <div class="tm-call-cell">
                 ${row.iso ? `<img class="tm-row-flag" src="https://flagcdn.com/w40/${row.iso}.png" alt="">` : '<span class="tm-row-flag"></span>'}
-                <span>${row.call}</span>
+                <a class="tm-call-link tm-truncate" href="${qrzUrl(row.call)}" target="_blank" rel="noopener noreferrer" title="Open ${row.call} on QRZ.com" onclick="event.stopPropagation()">${row.call}</a>
               </div>
               <div class="tm-truncate">${row.name}</div>
               <div class="tm-truncate tm-mono tm-master">M: ${row.master}</div>
