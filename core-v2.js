@@ -13,8 +13,7 @@
   const { LS, DEFAULT_CONFIG, lsGet, lsSet, haversine, loadWorldRings, createStore, connectHose } = svc;
 
   const AVAILABLE_LAYOUTS = [
-    'world-map-v2',
-    'globe-map'
+    'world-map-v2'
   ];
 
   async function mountLayout(hostEl, layoutName, api) {
