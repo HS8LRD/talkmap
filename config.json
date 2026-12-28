@@ -1,0 +1,21 @@
+{
+  "appName": "TalkMap",
+  "homeGrid": "LL75NB",
+  "defaultLayout": "world-map",
+  "defaultTheme": "dark",
+  "themes": ["dark", "bright", "blue", "amber", "green", "colorful"],
+  "socketUrl": "https://api.brandmeister.network",
+  "socketPath": "/lh/socket.io",
+  "watchdogMs": 180000,
+  "maxPrimaryHistory": 15,
+  "maxSecondaryHistory": 12,
+  "worldAtlasUrl": "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json",
+  "channels": [
+    { "id": "91",  "label": "WW 91",   "tg": "91" },
+    { "id": "424", "label": "UAE 424", "tg": "424" },
+    { "id": "510", "label": "IDN 510", "tg": "510" },
+    { "id": "235", "label": "UK 235",  "tg": "235" },
+    { "id": "262", "label": "DL 262",  "tg": "262" },
+    { "id": "310", "label": "USA 3100","tg": "3100" }
+  ]
+}

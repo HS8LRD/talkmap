@@ -1,0 +1,160 @@
+/* ==========================================================================
+   TalkMap Themes — dark | bright | blue | amber | green | colorful
+   Scoped to Shadow DOM :host([data-theme="..."])
+   ========================================================================== */
+
+/* === 1. DARK (Default) === */
+:host, :host([data-theme="dark"]) {
+  --tm-bg: #050a14;
+  --tm-bg-grad: #0a1628;
+  --tm-surface: rgba(4, 9, 18, 0.42);
+  --tm-topbar-bg: rgba(4, 9, 18, 0.56);
+  --tm-popover-bg: rgba(6, 13, 25, 0.96);
+  --tm-border: rgba(56, 189, 248, 0.26);
+  --tm-row-border: rgba(148, 163, 184, 0.10);
+  --tm-text: #f1f5f9;
+  --tm-muted: #94a3b8;
+  --tm-callsign: #f9a8d4;
+  --tm-accent: #38bdf8;
+  --tm-accent-bg: rgba(14, 165, 233, 0.18);
+  --tm-live: #34d399;
+  --tm-live-bg: rgba(16, 185, 129, 0.15);
+  --tm-tx-border: #ff2e4c;
+  --tm-tx-glow: rgba(255, 46, 76, 0.48);
+  --tm-map-land: rgba(20, 48, 76, 0.72);
+  --tm-map-stroke: rgba(56, 189, 248, 0.24);
+  --tm-map-grid: rgba(56, 189, 248, 0.07);
+  --tm-map-arc: rgba(56, 189, 248, 0.85);
+  --tm-map-pulse: 16, 185, 129;
+  --tm-pill-bg: rgba(9, 17, 32, 0.82);
+}
+
+/* === 2. BRIGHT === */
+:host([data-theme="bright"]) {
+  --tm-bg: #e6edf5;
+  --tm-bg-grad: #f8fafc;
+  --tm-surface: rgba(255, 255, 255, 0.82);
+  --tm-topbar-bg: rgba(255, 255, 255, 0.92);
+  --tm-popover-bg: rgba(255, 255, 255, 0.98);
+  --tm-border: rgba(15, 23, 42, 0.16);
+  --tm-row-border: rgba(15, 23, 42, 0.09);
+  --tm-text: #0f172a;
+  --tm-muted: #475569;
+  --tm-callsign: #be185d;
+  --tm-accent: #0284c7;
+  --tm-accent-bg: rgba(2, 132, 199, 0.12);
+  --tm-live: #059669;
+  --tm-live-bg: rgba(5, 150, 105, 0.12);
+  --tm-tx-border: #dc2626;
+  --tm-tx-glow: rgba(220, 38, 38, 0.28);
+  --tm-map-land: rgba(148, 163, 184, 0.45);
+  --tm-map-stroke: rgba(30, 41, 59, 0.25);
+  --tm-map-grid: rgba(15, 23, 42, 0.08);
+  --tm-map-arc: rgba(2, 132, 199, 0.9);
+  --tm-map-pulse: 5, 150, 105;
+  --tm-pill-bg: rgba(255, 255, 255, 0.92);
+}
+
+/* === 3. BLUE === */
+:host([data-theme="blue"]) {
+  --tm-bg: #030a1c;
+  --tm-bg-grad: #0b2452;
+  --tm-surface: rgba(8, 26, 62, 0.48);
+  --tm-topbar-bg: rgba(6, 20, 48, 0.68);
+  --tm-popover-bg: rgba(8, 24, 58, 0.96);
+  --tm-border: rgba(96, 165, 250, 0.34);
+  --tm-row-border: rgba(147, 197, 253, 0.14);
+  --tm-text: #eff6ff;
+  --tm-muted: #93c5fd;
+  --tm-callsign: #7dd3fc;
+  --tm-accent: #60a5fa;
+  --tm-accent-bg: rgba(59, 130, 246, 0.24);
+  --tm-live: #22d3ee;
+  --tm-live-bg: rgba(34, 211, 238, 0.16);
+  --tm-tx-border: #38bdf8;
+  --tm-tx-glow: rgba(56, 189, 248, 0.55);
+  --tm-map-land: rgba(29, 78, 166, 0.55);
+  --tm-map-stroke: rgba(147, 197, 253, 0.3);
+  --tm-map-grid: rgba(96, 165, 250, 0.09);
+  --tm-map-arc: rgba(125, 211, 252, 0.92);
+  --tm-map-pulse: 34, 211, 238;
+  --tm-pill-bg: rgba(6, 20, 48, 0.88);
+}
+
+/* === 4. AMBER === */
+:host([data-theme="amber"]) {
+  --tm-bg: #100902;
+  --tm-bg-grad: #2a1805;
+  --tm-surface: rgba(28, 16, 4, 0.52);
+  --tm-topbar-bg: rgba(24, 14, 4, 0.72);
+  --tm-popover-bg: rgba(26, 15, 4, 0.97);
+  --tm-border: rgba(251, 191, 36, 0.32);
+  --tm-row-border: rgba(253, 230, 138, 0.12);
+  --tm-text: #fef3c7;
+  --tm-muted: #d6b16a;
+  --tm-callsign: #fbbf24;
+  --tm-accent: #f59e0b;
+  --tm-accent-bg: rgba(245, 158, 11, 0.22);
+  --tm-live: #facc15;
+  --tm-live-bg: rgba(250, 204, 21, 0.16);
+  --tm-tx-border: #fb923c;
+  --tm-tx-glow: rgba(251, 146, 60, 0.55);
+  --tm-map-land: rgba(120, 68, 15, 0.5);
+  --tm-map-stroke: rgba(251, 191, 36, 0.28);
+  --tm-map-grid: rgba(245, 158, 11, 0.08);
+  --tm-map-arc: rgba(251, 191, 36, 0.9);
+  --tm-map-pulse: 251, 191, 36;
+  --tm-pill-bg: rgba(24, 14, 4, 0.88);
+}
+
+/* === 5. GREEN === */
+:host([data-theme="green"]) {
+  --tm-bg: #020d08;
+  --tm-bg-grad: #062818;
+  --tm-surface: rgba(4, 24, 14, 0.52);
+  --tm-topbar-bg: rgba(4, 20, 12, 0.72);
+  --tm-popover-bg: rgba(4, 22, 13, 0.97);
+  --tm-border: rgba(52, 211, 153, 0.32);
+  --tm-row-border: rgba(110, 231, 183, 0.12);
+  --tm-text: #ecfdf5;
+  --tm-muted: #6ee7b7;
+  --tm-callsign: #4ade80;
+  --tm-accent: #10b981;
+  --tm-accent-bg: rgba(16, 185, 129, 0.22);
+  --tm-live: #34d399;
+  --tm-live-bg: rgba(52, 211, 153, 0.18);
+  --tm-tx-border: #86efac;
+  --tm-tx-glow: rgba(74, 222, 128, 0.52);
+  --tm-map-land: rgba(16, 92, 58, 0.55);
+  --tm-map-stroke: rgba(52, 211, 153, 0.3);
+  --tm-map-grid: rgba(16, 185, 129, 0.09);
+  --tm-map-arc: rgba(110, 231, 183, 0.9);
+  --tm-map-pulse: 52, 211, 153;
+  --tm-pill-bg: rgba(4, 20, 12, 0.88);
+}
+
+/* === 6. COLORFUL === */
+:host([data-theme="colorful"]) {
+  --tm-bg: #120624;
+  --tm-bg-grad: #2b1055;
+  --tm-surface: rgba(24, 10, 48, 0.52);
+  --tm-topbar-bg: rgba(20, 8, 42, 0.7);
+  --tm-popover-bg: rgba(24, 10, 48, 0.97);
+  --tm-border: rgba(244, 114, 182, 0.36);
+  --tm-row-border: rgba(192, 132, 252, 0.16);
+  --tm-text: #fdf4ff;
+  --tm-muted: #e879f9;
+  --tm-callsign: #facc15;
+  --tm-accent: #22d3ee;
+  --tm-accent-bg: rgba(34, 211, 238, 0.2);
+  --tm-live: #4ade80;
+  --tm-live-bg: rgba(74, 222, 128, 0.18);
+  --tm-tx-border: #fb7185;
+  --tm-tx-glow: rgba(251, 113, 133, 0.58);
+  --tm-map-land: rgba(126, 34, 206, 0.48);
+  --tm-map-stroke: rgba(34, 211, 238, 0.32);
+  --tm-map-grid: rgba(244, 114, 182, 0.09);
+  --tm-map-arc: rgba(250, 204, 21, 0.9);
+  --tm-map-pulse: 244, 114, 182;
+  --tm-pill-bg: rgba(24, 10, 48, 0.88);
+}
