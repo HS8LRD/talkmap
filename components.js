@@ -492,7 +492,11 @@
       if (state.primaryTg) api.openHoseline(state.primaryTg);
     };
     const onThemeChange = () => {
-      if (themeSel) api.setTheme(themeSel.value);
+      if (!themeSel) return;
+      const val = themeSel.value;
+      const host = root.host || document.getElementById('tmHost');
+      if (host && host.setAttribute) host.setAttribute('data-theme', val);
+      if (typeof api.setTheme === 'function') api.setTheme(val);
     };
 
     const onDetectGrid = () => {
@@ -608,10 +612,22 @@
       }
 
       if (themeSel) {
-        if (themeSel.options.length === 0) {
-          themeSel.innerHTML = (s.themes || ['dark']).map(t => `<option value="${t}">${t.toUpperCase()}</option>`).join('');
+        const rawList = Array.isArray(s.themes) && s.themes.length ? s.themes : ['dark'];
+        const list = rawList.map(t => String(t).trim().toLowerCase()).filter(Boolean);
+        const sig = list.join('|');
+        if (themeSel.dataset.optsSig !== sig) {
+          themeSel.innerHTML = list
+            .map(t => `<option value="${t}">${t.toUpperCase()}</option>`)
+            .join('');
+          themeSel.dataset.optsSig = sig;
         }
-        themeSel.value = s.theme;
+        const activeEl = (root && root.activeElement) || document.activeElement;
+        const targetTheme = String(s.theme || '').trim().toLowerCase();
+        if (targetTheme && activeEl !== themeSel && themeSel.value !== targetTheme) {
+          if (list.includes(targetTheme)) {
+            themeSel.value = targetTheme;
+          }
+        }
       }
 
       if (primaryBadge) {
