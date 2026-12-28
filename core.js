@@ -1,72 +1,49 @@
-/* ==========================================================================
-   TalkMap Core Engine (single-file modular bundle)
-   Sections:
-     1. CONFIG & STORAGE
-     2. GEO & MAIDENHEAD
-     3. RADIOID + HAMDB + OPEN-METEO CACHES
-     4. STORE (PRIMARY + SECONDARY TG ROUTING)
-     5. BRANDMEISTER HOSE CLIENT
-     6. LAYOUT LOADER (SHADOW DOM + THEME INJECTION)
-     7. APP BOOTSTRAP
-   ========================================================================== */
-
 (function () {
-  'use strict';
-
-  // =========================================================================
-  // 1. CONFIG & STORAGE
-  // =========================================================================
-  const LS = {
-    homeGrid: 'talkmap_home_grid_v1',
-    channels: 'talkmap_channels_v1',
-    primaryTg: 'talkmap_primary_tg_v1',
-    secondaryTgs: 'talkmap_secondary_tgs_v1',
-    theme: 'talkmap_theme_v1',
-    layout: 'talkmap_layout_v1',
-    idCache: 'talkmap_radioid_cache_v1',
-    geoCache: 'talkmap_hamdb_cache_v1',
-    worldMap: 'webtion_world_110m_v1'
-  };
-
   const DEFAULT_CONFIG = {
     appName: 'TalkMap',
     homeGrid: 'LL75NB',
-    defaultLayout: 'world-map',
-    defaultTheme: 'dark',
-    themes: ['dark', 'bright', 'blue', 'amber', 'green', 'colorful'],
-    socketUrl: 'https://api.brandmeister.network',
-    socketPath: '/lh/socket.io',
-    watchdogMs: 180000,
+    theme: 'dark',
+    themes: ['dark', 'light', 'amber'],
+    primaryTg: '91',
+    secondaryTgs: [],
     maxPrimaryHistory: 15,
     maxSecondaryHistory: 12,
-    worldAtlasUrl: 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json',
     channels: [
-      { id: '91', label: 'WW 91', tg: '91' },
-      { id: '424', label: 'UAE 424', tg: '424' },
-      { id: '510', label: 'IDN 510', tg: '510' }
+      { tg: '91', label: 'WW 91' },
+      { tg: '424', label: 'UAE 424' },
+      { tg: '510', label: 'ID 510' }
     ],
-    tgDirectory: []
+    tgDirectory: [
+      { tg: '91', label: 'WW 91' },
+      { tg: '92', label: 'EU 92' },
+      { tg: '93', label: 'WW-EN 93' },
+      { tg: '424', label: 'UAE 424' },
+      { tg: '51', label: 'ID 51' },
+      { tg: '510', label: 'ID 510' },
+      { tg: '235', label: 'UK 235' },
+      { tg: '262', label: 'DE 262' },
+      { tg: '3100', label: 'US 3100' }
+    ]
   };
 
-  function lsGet(key, fallback = null) {
-    try {
-      const v = localStorage.getItem(key);
-      return v !== null ? v : fallback;
-    } catch {
-      return fallback;
+  const PALETTES = {
+    dark: {
+      bg: '#070b14', bgGrad: '#0f172a', land: '#152238', stroke: '#284166',
+      grid: 'rgba(148,163,184,0.12)', accent: '#38bdf8', live: '#34d399',
+      arc: '#38bdf8', pulse: '52,211,153', text: '#e2e8f0', pillBg: 'rgba(7,11,20,0.86)'
+    },
+    light: {
+      bg: '#e2e8f0', bgGrad: '#f8fafc', land: '#cbd5e1', stroke: '#94a3b8',
+      grid: 'rgba(15,23,42,0.08)', accent: '#0284c7', live: '#059669',
+      arc: '#0284c7', pulse: '5,150,105', text: '#0f172a', pillBg: 'rgba(255,255,255,0.92)'
+    },
+    amber: {
+      bg: '#0c0804', bgGrad: '#1c1208', land: '#2a1c0e', stroke: '#5c3c18',
+      grid: 'rgba(251,191,36,0.1)', accent: '#fbbf24', live: '#34d399',
+      arc: '#fbbf24', pulse: '251,191,36', text: '#fef3c7', pillBg: 'rgba(12,8,4,0.88)'
     }
-  }
-  function lsSet(key, val) {
-    try { localStorage.setItem(key, val); } catch {}
-  }
-  function normalizeTg(val) {
-    const d = String(val ?? '').replace(/\D+/g, '');
-    return d ? String(Number(d)) : '';
-  }
+  };
 
-  // =========================================================================
-  // 2. GEO & MAIDENHEAD
-  // =========================================================================
   const PREFIX_GEO = {
     // --- Middle East & Gulf ---
     'A6': [25.2, 55.3, 'ae', 'United Arab Emirates'],
@@ -529,22 +506,64 @@
     'PZ': [5.8, -55.2, 'sr', 'Suriname'],
     'FY': [4.9, -52.3, 'gf', 'French Guiana']
   };
-  const PREFIX_KEYS = Object.keys(PREFIX_GEO).sort((a, b) => b.length - a.length);
 
-  function maidenheadToLatLon(grid) {
-    const g = String(grid || '').trim().toUpperCase();
-    if (!/^[A-R]{2}[0-9]{2}([A-X]{2})?$/.test(g)) return null;
-    const lonField = g.charCodeAt(0) - 65;
-    const latField = g.charCodeAt(1) - 65;
-    const lonSquare = Number(g[2]);
-    const latSquare = Number(g[3]);
-    let lon = -180 + lonField * 20 + lonSquare * 2;
-    let lat = -90 + latField * 10 + latSquare * 1;
-    if (g.length === 6) {
-      const lonSub = g.charCodeAt(4) - 65;
-      const latSub = g.charCodeAt(5) - 65;
-      lon += lonSub * (2 / 24) + (1 / 24);
-      lat += latSub * (1 / 24) + (1 / 48);
+  const PREFIX_KEYS = Object.keys(PREFIX_GEO).sort((a, b) => b.length - a.length);
+  const SEC_HIST_KEY = 'talkmap_secondary_history_v1';
+  const SEC_HIST_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+  const PREFS_KEY = 'talkmap_prefs_v1';
+
+  let cfg = { ...DEFAULT_CONFIG };
+  let listeners = new Set();
+  let socket = null;
+
+  function loadPrefs() {
+    try {
+      return JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {};
+    } catch { return {}; }
+  }
+  function savePrefs() {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({
+        homeGrid: state.homeGrid,
+        theme: state.theme,
+        primaryTg: state.primaryTg,
+        secondaryTgs: state.secondaryTgs,
+        channels: state.channels
+      }));
+    } catch {}
+  }
+
+  function loadSecondaryHistory() {
+    try {
+      const raw = localStorage.getItem(SEC_HIST_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const cutoff = Date.now() - SEC_HIST_MAX_AGE_MS;
+      return parsed
+        .filter(r => r && typeof r.ts === 'number' && r.ts >= cutoff)
+        .slice(0, cfg.maxSecondaryHistory || 12)
+        .map(r => ({ ...r, isLive: false }));
+    } catch { return []; }
+  }
+
+  function saveSecondaryHistory(list) {
+    try {
+      const trimmed = (list || [])
+        .slice(0, cfg.maxSecondaryHistory || 12)
+        .map(r => ({ ...r, isLive: false }));
+      localStorage.setItem(SEC_HIST_KEY, JSON.stringify(trimmed));
+    } catch {}
+  }
+
+  function gridToLatLon(grid) {
+    const g = (grid || 'LL75NB').toUpperCase().trim();
+    if (g.length < 4) return { lat: 25.2, lon: 55.3 };
+    let lon = (g.charCodeAt(0) - 65) * 20 - 180 + Number(g[2]) * 2;
+    let lat = (g.charCodeAt(1) - 65) * 10 - 90 + Number(g[3]) * 1;
+    if (g.length >= 6) {
+      lon += (g.charCodeAt(4) - 65) * (2 / 24) + (1 / 24);
+      lat += (g.charCodeAt(5) - 65) * (1 / 24) + (1 / 48);
     } else {
       lon += 1;
       lat += 0.5;
@@ -552,701 +571,252 @@
     return { lat, lon };
   }
 
-  function lookupGeo(cs) {
-    if (!cs) return { lat: 20, lon: 0, iso: '', country: 'Global' };
-    const up = cs.toUpperCase();
-    for (const p of PREFIX_KEYS) {
-      if (up.startsWith(p)) {
-        const [lat, lon, iso, country] = PREFIX_GEO[p];
-        return { lat, lon, iso, country };
-      }
-    }
-    return { lat: 20, lon: 0, iso: '', country: 'Global' };
-  }
-
   function haversine(a, b) {
     const R = 6371, rad = Math.PI / 180;
-    const dLat = (b.lat - a.lat) * rad;
-    const dLon = (b.lon - a.lon) * rad;
-    const lat1 = a.lat * rad, lat2 = b.lat * rad;
-    const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
-    const km = Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(h))));
-    const y = Math.sin(dLon) * Math.cos(lat2);
-    const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-    const brg = Math.round(((Math.atan2(y, x) * 180) / Math.PI + 360) % 360);
-    return { km, brg };
+    const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+    const km = Math.round(2 * R * Math.asin(Math.sqrt(h)));
+    const y = Math.sin(dLon) * Math.cos(b.lat * rad);
+    const x = Math.cos(a.lat * rad) * Math.sin(b.lat * rad) - Math.sin(a.lat * rad) * Math.cos(b.lat * rad) * Math.cos(dLon);
+    const bearing = Math.round(((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360);
+    return { km, bearing };
   }
 
-  function decodeTopo(topo) {
-    const tf = topo.transform;
-    const decodedArcs = topo.arcs.map(arc => {
-      let x = 0, y = 0;
-      return arc.map(pt => {
-        x += pt[0]; y += pt[1];
-        return [x * tf.scale[0] + tf.translate[0], y * tf.scale[1] + tf.translate[1]];
-      });
-    });
-    const stitch = (indices) => {
-      const out = [];
-      for (const idx of indices) {
-        const arc = idx < 0 ? decodedArcs[~idx].slice().reverse() : decodedArcs[idx];
-        for (let i = (out.length ? 1 : 0); i < arc.length; i++) out.push(arc[i]);
-      }
-      return out;
-    };
-    const rings = [];
-    const geoms = (topo.objects.countries || topo.objects.land).geometries || [topo.objects.land];
-    for (const g of geoms) {
-      if (!g) continue;
-      if (g.type === 'Polygon') rings.push(stitch(g.arcs[0]));
-      else if (g.type === 'MultiPolygon') {
-        for (const poly of g.arcs) rings.push(stitch(poly[0]));
+  function lookupPrefix(call) {
+    const cs = (call || '').toUpperCase().split(/[/-]/)[0].trim();
+    for (const k of PREFIX_KEYS) {
+      if (cs.startsWith(k)) {
+        const [lat, lon, iso, label] = PREFIX_GEO[k];
+        return { coord: { lat, lon }, iso, label };
       }
     }
-    return rings;
+    return { coord: { lat: 20, lon: 0 }, iso: '', label: 'Global' };
   }
 
-  async function loadWorldRings(url) {
-    try {
-      const cached = lsGet(LS.worldMap);
-      if (cached) return decodeTopo(JSON.parse(cached));
-    } catch {}
-    try {
-      const r = await fetch(url);
-      if (r.ok) {
-        const topo = await r.json();
-        lsSet(LS.worldMap, JSON.stringify(topo));
-        return decodeTopo(topo);
+  function normalizeTg(val) {
+    const d = String(val || '').replace(/\D+/g, '');
+    return d ? String(Number(d)) : '';
+  }
+
+  const saved = loadPrefs();
+  const state = {
+    appName: cfg.appName,
+    homeGrid: saved.homeGrid || cfg.homeGrid,
+    homeCoord: gridToLatLon(saved.homeGrid || cfg.homeGrid),
+    theme: saved.theme || cfg.theme,
+    themes: cfg.themes,
+    connState: 'connecting',
+    primaryTg: saved.primaryTg || cfg.primaryTg,
+    secondaryTgs: Array.isArray(saved.secondaryTgs) ? saved.secondaryTgs.map(normalizeTg).filter(Boolean) : [...cfg.secondaryTgs],
+    channels: Array.isArray(saved.channels) && saved.channels.length ? saved.channels : [...cfg.channels],
+    tgDirectory: [...cfg.tgDirectory],
+    isTx: false,
+    active: null,
+    primaryHistory: [],
+    secondaryHistory: loadSecondaryHistory()
+  };
+
+  function emit() {
+    listeners.forEach(fn => { try { fn(state); } catch {} });
+  }
+
+  function handleSecondaryEvent(info, isStop) {
+    const now = Date.now();
+    const list = state.secondaryHistory;
+    const idx = list.findIndex(r => r.call === info.cs && r.tgNum === info.tgNum);
+    if (isStop) {
+      if (idx !== -1) list[idx].isLive = false;
+    } else {
+      const geo = lookupPrefix(info.cs);
+      const entry = {
+        call: info.cs,
+        id: info.id,
+        tgNum: info.tgNum,
+        iso: geo.iso,
+        ts: now,
+        isLive: true
+      };
+      if (idx !== -1) list.splice(idx, 1);
+      list.unshift(entry);
+      if (list.length > (cfg.maxSecondaryHistory || 12)) {
+        list.length = cfg.maxSecondaryHistory || 12;
       }
-    } catch {}
-    return [];
+    }
+    saveSecondaryHistory(list);
   }
 
-  // =========================================================================
-  // 3. RADIOID + HAMDB + OPEN-METEO CACHES
-  // =========================================================================
-  let idCache = {};
-  const idInFlight = new Set();
-  try {
-    const raw = lsGet(LS.idCache);
-    if (raw) idCache = JSON.parse(raw) || {};
-  } catch {}
+  function ingest(raw) {
+    let data = raw;
+    if (typeof raw === 'string') {
+      try { data = JSON.parse(raw); } catch { return; }
+    }
+    if (!data || typeof data !== 'object') return;
+    if (data.payload && typeof data.payload === 'string') {
+      try { data = JSON.parse(data.payload); } catch { return; }
+    }
 
-  function cacheSetId(id, entry) {
-    if (!id || id === '0') return;
-    idCache[id] = entry;
-    lsSet(LS.idCache, JSON.stringify(idCache));
-  }
+    const tgNum = normalizeTg(data.DestinationID || data.tg || data.Talkgroup);
+    if (!tgNum) return;
 
-  async function resolveDmrId(id, cb) {
-    if (!id || id === '0') return;
-    if (idCache[id]) { cb(idCache[id]); return; }
-    if (idInFlight.has(id)) return;
-    idInFlight.add(id);
-    try {
-      const res = await fetch(`https://radioid.net/api/dmr/user/?id=${encodeURIComponent(id)}`);
-      if (res.ok) {
-        const json = await res.json();
-        const u = json && json.results && json.results[0];
-        if (u && u.callsign) {
-          const entry = {
-            callsign: u.callsign,
-            name: [u.fname, u.surname].filter(Boolean).join(' ') || 'BrandMeister Operator',
-            city: [u.city, u.country].filter(Boolean).join(', ')
-          };
-          cacheSetId(id, entry);
-          cb(entry);
+    const isPrimary = tgNum === state.primaryTg;
+    const isSecondary = state.secondaryTgs.includes(tgNum);
+    if (!isPrimary && !isSecondary) return;
+
+    const id = String(data.SourceID || data.dmrId || '0');
+    const rawCall = (data.SourceCall || data.callsign || '').trim().toUpperCase();
+    const isStop = /stop|end/i.test(String(data.Event || ''));
+
+    if (isSecondary) {
+      const secCall = (rawCall && rawCall !== 'UNKNOWN')
+        ? rawCall
+        : (id !== '0' ? `ID ${id}` : `TG ${tgNum}`);
+      handleSecondaryEvent({ id, cs: secCall, tgNum }, isStop);
+    }
+
+    if (isPrimary) {
+      const cs = (rawCall && rawCall !== 'UNKNOWN') ? rawCall : (id !== '0' ? `ID ${id}` : 'UNKNOWN');
+      const geo = lookupPrefix(cs);
+      const { km, bearing } = haversine(state.homeCoord, geo.coord);
+      const name = data.SourceName || data.name || geo.label;
+      const slot = data.Slot || data.ts || 2;
+      const master = data.LinkName || data.Master || 'BM';
+      const now = Date.now();
+
+      if (isStop) {
+        state.isTx = false;
+        const row = state.primaryHistory.find(r => r.call === cs && r.isLive);
+        if (row) {
+          row.isLive = false;
+          row.dur = `${Math.max(1, Math.floor((now - row.ts) / 1000))}s`;
+        }
+      } else {
+        state.isTx = true;
+        state.active = {
+          cs, id, name, location: geo.label, iso: geo.iso,
+          tgNum, slot, coord: geo.coord, distKm: km, bearing,
+          label: `${cs} • ${geo.label}`, timezone: null, weather: null
+        };
+        state.primaryHistory = state.primaryHistory.filter(r => r.call !== cs);
+        state.primaryHistory.unshift({
+          call: cs, name, iso: geo.iso, master, dur: '—', ts: now, isLive: true
+        });
+        if (state.primaryHistory.length > (cfg.maxPrimaryHistory || 15)) {
+          state.primaryHistory.length = cfg.maxPrimaryHistory || 15;
         }
       }
-    } catch {} finally {
-      idInFlight.delete(id);
     }
+
+    emit();
   }
 
-  let geoCache = {};
-  const geoInFlight = new Set();
-  try {
-    const raw = lsGet(LS.geoCache);
-    if (raw) geoCache = JSON.parse(raw) || {};
-  } catch {}
-
-  function cacheSetGeo(cs, entry) {
-    geoCache[cs] = entry;
-    lsSet(LS.geoCache, JSON.stringify(geoCache));
-  }
-
-  async function resolveCallsignGeo(callsign, cb) {
-    const cs = String(callsign || '').trim().toUpperCase().split(/[/-]/)[0];
-    if (!cs) return;
-    if (geoCache[cs]) { cb(geoCache[cs]); return; }
-    if (geoInFlight.has(cs)) return;
-    geoInFlight.add(cs);
-    try {
-      const res = await fetch(`https://api.hamdb.org/v1/${encodeURIComponent(cs)}/json/talkmap`);
-      if (res.ok) {
-        const json = await res.json();
-        const u = json && json.hamdb && json.hamdb.callsign;
-        const lat = Number(u && u.lat);
-        const lon = Number(u && u.lon);
-        if (u && Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0)) {
-          const city = [u.addr2, u.state, u.country].filter(Boolean).join(', ');
-          const entry = { lat, lon, grid: u.grid || '', city };
-          cacheSetGeo(cs, entry);
-          cb(entry);
-        }
-      }
-    } catch {} finally {
-      geoInFlight.delete(cs);
-    }
-  }
-
-  const wxCache = new Map();
-  const wxInFlight = new Set();
-  const WX_TTL_MS = 20 * 60 * 1000;
-
-  function wmoToIconText(code, isDay) {
-    if (code === 0) return [isDay ? '☀️' : '🌙', 'Clear'];
-    if (code <= 2) return [isDay ? '🌤️' : '☁️', 'Partly cloudy'];
-    if (code === 3) return ['☁️', 'Overcast'];
-    if (code === 45 || code === 48) return ['🌫️', 'Fog'];
-    if (code >= 51 && code <= 67) return ['🌧️', 'Rain'];
-    if (code >= 71 && code <= 77) return ['❄️', 'Snow'];
-    if (code >= 80 && code <= 82) return ['🌦️', 'Showers'];
-    if (code >= 85 && code <= 86) return ['🌨️', 'Snow showers'];
-    if (code >= 95) return ['⛈️', 'Storm'];
-    return ['🌡️', ''];
-  }
-
-  async function resolveWeather(lat, lon, cb) {
-    const key = `${lat.toFixed(1)},${lon.toFixed(1)}`;
-    const hit = wxCache.get(key);
-    if (hit && (Date.now() - hit.ts) < WX_TTL_MS) {
-      cb(hit.data);
+  function connectHose() {
+    if (typeof io === 'undefined') {
+      state.connState = 'offline';
+      emit();
       return;
     }
-    if (wxInFlight.has(key)) return;
-    wxInFlight.add(key);
     try {
-      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,is_day,wind_speed_10m&timezone=auto`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const json = await res.json();
-        if (json && json.current) {
-          const [icon, desc] = wmoToIconText(json.current.weather_code, json.current.is_day === 1);
-          const data = {
-            tempC: Math.round(json.current.temperature_2m),
-            windKmh: Math.round(json.current.wind_speed_10m),
-            icon,
-            desc,
-            timezone: json.timezone || ''
-          };
-          wxCache.set(key, { ts: Date.now(), data });
-          cb(data);
-        }
-      }
-    } catch {} finally {
-      wxInFlight.delete(key);
+      socket = io('https://api.brandmeister.network', {
+        path: '/lh/socket.io',
+        transports: ['websocket']
+      });
+      socket.on('connect', () => { state.connState = 'live'; emit(); });
+      socket.on('disconnect', () => { state.connState = 'err'; emit(); });
+      socket.on('connect_error', () => { state.connState = 'err'; emit(); });
+      socket.on('mqtt', ingest);
+    } catch {
+      state.connState = 'err';
+      emit();
     }
   }
 
-  // =========================================================================
-  // 4. STORE (PRIMARY + SECONDARY TG ROUTING)
-  // =========================================================================
-  function createStore(cfg) {
-    const savedGrid = lsGet(LS.homeGrid, cfg.homeGrid);
-
-    let savedChannels = Array.isArray(cfg.channels) ? cfg.channels : [];
-    try {
-      const rawCh = lsGet(LS.channels, '');
-      if (rawCh) {
-        const parsed = JSON.parse(rawCh);
-        if (Array.isArray(parsed) && parsed.length) savedChannels = parsed;
-      }
-    } catch {}
-
-    const defaultPrimary = savedChannels.length ? normalizeTg(savedChannels[0].tg) : '';
-    const savedPrimary = normalizeTg(lsGet(LS.primaryTg, defaultPrimary)) || defaultPrimary;
-
-    let savedSecondary = [];
-    try {
-      const rawSec = lsGet(LS.secondaryTgs, '[]');
-      savedSecondary = JSON.parse(rawSec).map(normalizeTg).filter(Boolean);
-    } catch {}
-
-    const state = {
-      appName: cfg.appName,
-      homeGrid: savedGrid,
-      homeCoord: maidenheadToLatLon(savedGrid) || { lat: 25.075, lon: 55.145 },
-      channels: savedChannels,
-      tgDirectory: (Array.isArray(cfg.tgDirectory) && cfg.tgDirectory.length) ? cfg.tgDirectory : savedChannels,
-      theme: lsGet(LS.theme, cfg.defaultTheme),
-      themes: cfg.themes || ['dark'],
-      connState: 'connecting',
-      primaryTg: savedPrimary || null,
-      secondaryTgs: savedSecondary,
-      isTx: false,
-      active: null,
-      primaryHistory: [],
-      secondaryHistory: []
-    };
-
-    const listeners = new Set();
-    let watchdogTimer = null;
-
-    function emit() {
-      const snap = getSnapshot();
-      listeners.forEach(fn => { try { fn(snap); } catch (e) { console.error(e); } });
-    }
-
-    function getSnapshot() {
-      return {
-        ...state,
-        channels: state.channels.slice(),
-        tgDirectory: state.tgDirectory.slice(),
-        secondaryTgs: state.secondaryTgs.slice(),
-        primaryHistory: state.primaryHistory.slice(),
-        secondaryHistory: state.secondaryHistory.slice()
-      };
-    }
-
-    function resetWatchdog(cs, id, tgNum) {
-      clearTimeout(watchdogTimer);
-      watchdogTimer = setTimeout(() => {
-        if (state.active && state.active.tgNum === tgNum && (state.active.id === id || state.active.cs === cs)) {
-          endPrimaryCall(cs, id, tgNum, (Date.now() - state.active.startMs) / 1000);
-        }
-      }, cfg.watchdogMs || 180000);
-    }
-
-    function setConnState(cs) {
-      state.connState = cs;
+  window.__talkmap = {
+    getState: () => state,
+    getPalette: () => PALETTES[state.theme] || PALETTES.dark,
+    onUpdate: (fn) => { listeners.add(fn); fn(state); return () => listeners.delete(fn); },
+    haversine,
+    setTheme: (t) => { state.theme = PALETTES[t] ? t : 'dark'; savePrefs(); emit(); },
+    setHomeGrid: (g) => {
+      state.homeGrid = String(g || 'LL75NB').toUpperCase().trim();
+      state.homeCoord = gridToLatLon(state.homeGrid);
+      savePrefs();
       emit();
-    }
-
-    function setHomeGrid(grid) {
-      const clean = String(grid || '').trim().toUpperCase();
-      const coord = maidenheadToLatLon(clean);
-      if (!coord) return false;
-      state.homeGrid = clean;
-      state.homeCoord = coord;
-      lsSet(LS.homeGrid, clean);
-      if (state.active) {
-        const { km, brg } = haversine(state.homeCoord, state.active.coord);
-        state.active.distKm = km;
-        state.active.bearing = brg;
-      }
-      emit();
-      return true;
-    }
-
-    function setTheme(themeName, hostEl) {
-      if (!themeName) return;
-      state.theme = themeName;
-      lsSet(LS.theme, themeName);
-      if (hostEl) hostEl.setAttribute('data-theme', themeName);
-      emit();
-    }
-
-    function setPrimaryTg(tg, { allowEmpty = false } = {}) {
-      const clean = normalizeTg(tg);
-      if (!clean && !allowEmpty) return;
-      if (clean && state.primaryTg === clean) return;
-      clearTimeout(watchdogTimer);
-      state.primaryTg = clean || null;
-      state.isTx = false;
+    },
+    setPrimaryTg: (tg) => {
+      const n = normalizeTg(tg);
+      if (!n || n === state.primaryTg) return;
+      state.primaryTg = n;
       state.active = null;
-      state.primaryHistory = [];
-      lsSet(LS.primaryTg, state.primaryTg || '');
-      emit();
-    }
-
-    function toggleSecondaryTg(tg) {
-      const clean = normalizeTg(tg);
-      if (!clean) return;
-      const idx = state.secondaryTgs.indexOf(clean);
-      if (idx >= 0) {
-        state.secondaryTgs.splice(idx, 1);
-        state.secondaryHistory = state.secondaryHistory.filter(r => r.tgNum !== clean);
-      } else {
-        state.secondaryTgs.push(clean);
-      }
-      lsSet(LS.secondaryTgs, JSON.stringify(state.secondaryTgs));
-      emit();
-    }
-
-    function updateChannel(index, tg, label) {
-      const cleanTg = normalizeTg(tg);
-      if (!cleanTg || index < 0 || index >= state.channels.length) return false;
-      const oldTg = state.channels[index].tg;
-      const cleanLabel = String(label || `TG ${cleanTg}`).trim();
-
-      state.channels[index] = { id: cleanTg, label: cleanLabel, tg: cleanTg };
-      lsSet(LS.channels, JSON.stringify(state.channels));
-
-      if (state.primaryTg === oldTg && oldTg !== cleanTg) {
-        clearTimeout(watchdogTimer);
-        state.primaryTg = cleanTg;
-        state.isTx = false;
-        state.active = null;
-        state.primaryHistory = [];
-        lsSet(LS.primaryTg, state.primaryTg);
-      }
-      const sIdx = state.secondaryTgs.indexOf(oldTg);
-      if (sIdx >= 0) {
-        state.secondaryTgs[sIdx] = cleanTg;
-        lsSet(LS.secondaryTgs, JSON.stringify(state.secondaryTgs));
-      }
-      emit();
-      return true;
-    }
-
-    function enrichActiveLocationAndWeather(cs, tgNum) {
-      // 1. Fetch exact HamDB coordinates
-      resolveCallsignGeo(cs, (exact) => {
-        if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
-        const { km, brg } = haversine(state.homeCoord, { lat: exact.lat, lon: exact.lon });
-        state.active.coord = { lat: exact.lat, lon: exact.lon };
-        if (exact.city) {
-          state.active.location = exact.city;
-          state.active.label = `${cs} • ${exact.city}`;
-        }
-        state.active.distKm = km;
-        state.active.bearing = brg;
-        emit();
-
-        // 2. Re-fetch weather + timezone at exact coordinates
-        resolveWeather(exact.lat, exact.lon, (wx) => {
-          if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
-          state.active.weather = wx;
-          state.active.timezone = wx.timezone;
-          emit();
-        });
-      });
-
-      // Kick off immediate weather lookup from initial prefix coordinates too
-      if (state.active && state.active.cs === cs && state.active.tgNum === tgNum) {
-        const { lat, lon } = state.active.coord;
-        resolveWeather(lat, lon, (wx) => {
-          if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
-          if (!state.active.weather) {
-            state.active.weather = wx;
-            state.active.timezone = wx.timezone;
-            emit();
-          }
-        });
-      }
-    }
-
-    function handlePrimaryStart(info) {
-      const isSame = state.isTx && state.active &&
-        state.active.tgNum === info.tgNum &&
-        ((info.id && state.active.id === info.id) || state.active.cs === info.cs);
-      if (isSame) {
-        resetWatchdog(state.active.cs, state.active.id, state.active.tgNum);
-        return;
-      }
-
-      const geo = lookupGeo(info.cs);
-      const { km, brg } = haversine(state.homeCoord, geo);
-      const now = Date.now();
-
-      state.isTx = true;
-      state.active = {
-        id: info.id,
-        cs: info.cs,
-        name: info.name || 'BrandMeister Operator',
-        location: info.city || geo.country,
-        iso: geo.iso,
-        coord: { lat: geo.lat, lon: geo.lon },
-        tgNum: info.tgNum,
-        slot: info.slot,
-        master: info.master || '--',
-        distKm: km,
-        bearing: brg,
-        label: `${info.cs} • ${info.city || geo.country}`,
-        weather: null,
-        timezone: '',
-        startMs: now
-      };
-
-      state.primaryHistory.forEach(r => {
-        if (r.isLive) {
-          r.isLive = false;
-          r.dur = `${Math.max(1, Math.round((now - r.ts) / 1000))}s`;
-          r.ts = now;
-        }
-      });
-      state.primaryHistory.unshift({
-        call: info.cs,
-        name: info.name || 'BrandMeister Operator',
-        iso: geo.iso,
-        tgNum: info.tgNum,
-        slot: info.slot,
-        master: info.master || '--',
-        dur: '0s',
-        ts: now,
-        isLive: true
-      });
-      if (state.primaryHistory.length > cfg.maxPrimaryHistory) {
-        state.primaryHistory.length = cfg.maxPrimaryHistory;
-      }
-
-      resetWatchdog(info.cs, info.id, info.tgNum);
-      emit();
-      enrichActiveLocationAndWeather(info.cs, info.tgNum);
-    }
-
-    function endPrimaryCall(cs, id, tgNum, durSec) {
-      if (!state.active) return;
-      const sameTg = state.active.tgNum === tgNum;
-      const sameCaller = (id && state.active.id && id === state.active.id) ||
-                         (cs && state.active.cs && cs.toUpperCase() === state.active.cs.toUpperCase());
-      if (!sameTg || !sameCaller) return;
-
-      clearTimeout(watchdogTimer);
       state.isTx = false;
-      const liveRow = state.primaryHistory.find(r => r.isLive && r.tgNum === tgNum);
-      if (liveRow) {
-        liveRow.isLive = false;
-        const finalDur = durSec > 0 ? durSec : (Date.now() - liveRow.ts) / 1000;
-        liveRow.dur = `${Math.max(1, Math.round(finalDur))}s`;
-        liveRow.ts = Date.now();
-      }
+      state.primaryHistory = [];
+      savePrefs();
       emit();
-    }
-
-    function handleSecondaryEvent(info, isStop) {
-      const geo = lookupGeo(info.cs);
-      const now = Date.now();
-      const existing = state.secondaryHistory.find(r => r.tgNum === info.tgNum && r.call === info.cs && r.isLive);
-
-      if (isStop) {
-        if (existing) {
-          existing.isLive = false;
-          existing.ts = now;
-          emit();
-        }
-        return;
-      }
-
-      if (existing) return;
-      state.secondaryHistory.forEach(r => {
-        if (r.tgNum === info.tgNum && r.isLive) { r.isLive = false; r.ts = now; }
-      });
-      state.secondaryHistory.unshift({
-        call: info.cs,
-        iso: geo.iso,
-        tgNum: info.tgNum,
-        ts: now,
-        isLive: true
-      });
-      if (state.secondaryHistory.length > cfg.maxSecondaryHistory) {
-        state.secondaryHistory.length = cfg.maxSecondaryHistory;
-      }
+    },
+    toggleSecondaryTg: (tg) => {
+      const n = normalizeTg(tg);
+      if (!n) return;
+      const i = state.secondaryTgs.indexOf(n);
+      if (i === -1) state.secondaryTgs.push(n);
+      else state.secondaryTgs.splice(i, 1);
+      savePrefs();
       emit();
-    }
-
-    function ingest(raw) {
-      if (!state.primaryTg && state.secondaryTgs.length === 0) return;
-
-      let payload = raw;
-      if (typeof payload === 'string') {
-        try { payload = JSON.parse(payload); } catch { return; }
-      }
-      if (payload && payload.payload) {
-        if (typeof payload.payload === 'string') {
-          try { payload = JSON.parse(payload.payload); } catch { payload = payload.payload; }
-        } else {
-          payload = payload.payload;
-        }
-      }
-      if (!payload || typeof payload !== 'object') return;
-
-      const tgNum = normalizeTg(payload.DestinationID ?? payload.destinationID ?? payload.tg ?? '');
-      if (!tgNum) return;
-
-      const isPrimary = state.primaryTg === tgNum;
-      const isSecondary = state.secondaryTgs.includes(tgNum);
-      if (!isPrimary && !isSecondary) return;
-
-      const evt = String(payload.Event || payload.event || '').toLowerCase();
-      const isStop = evt.includes('stop') || evt.includes('end') || evt.includes('session-stop');
-      const id = String(payload.SourceID || payload.sourceID || payload.id || '').trim();
-      let cs = String(payload.SourceCall || payload.sourceCall || payload.callsign || '').trim();
-      let name = String(payload.SourceName || payload.sourceName || payload.name || '').trim();
-      const slot = payload.Slot || payload.slot || '1';
-      const master = String(payload.LinkName || payload.master || payload.Master || '--').replace(/^Homebrew\s*/i, 'HB ');
-      const dur = Number(payload.Duration || payload.duration || 0);
-
-      if (isStop) {
-        if (isPrimary) endPrimaryCall(cs, id, tgNum, dur);
-        if (isSecondary && cs) handleSecondaryEvent({ cs, tgNum }, true);
-        return;
-      }
-
-      if ((!cs || cs.toUpperCase() === 'UNKNOWN') && id && idCache[id]) {
-        cs = idCache[id].callsign;
-        if (!name) name = idCache[id].name;
-      }
-
-      if (!cs || cs.toUpperCase() === 'UNKNOWN') {
-        if (id && id !== '0') {
-          resolveDmrId(id, (entry) => {
-            const info = { id, cs: entry.callsign, name: entry.name, city: entry.city, tgNum, slot, master };
-            if (isPrimary && state.primaryTg === tgNum) handlePrimaryStart(info);
-            if (isSecondary && state.secondaryTgs.includes(tgNum)) handleSecondaryEvent(info, false);
+    },
+    updateChannel: (idx, tg, label) => {
+      const n = normalizeTg(tg);
+      if (!n || !state.channels[idx]) return;
+      state.channels[idx] = { tg: n, label: label || `TG ${n}` };
+      savePrefs();
+      emit();
+    },
+    openHoseline: (tg) => {
+      const n = normalizeTg(tg);
+      if (n) window.open(`https://hose.brandmeister.network/?tg=${n}`, '_blank', 'noopener');
+    },
+    loadWorldRings: async () => {
+      try {
+        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+        const topo = await res.json();
+        const arcs = topo.arcs || [];
+        const rings = [];
+        const { scale, translate } = topo.transform;
+        const decodeArc = (idx) => {
+          const rev = idx < 0;
+          const arc = arcs[rev ? ~idx : idx];
+          let x = 0, y = 0;
+          const pts = arc.map(([dx, dy]) => {
+            x += dx; y += dy;
+            return [x * scale[0] + translate[0], y * scale[1] + translate[1]];
           });
-        }
-        return;
-      }
-
-      if (id && id !== '0' && !idCache[id]) {
-        cacheSetId(id, { callsign: cs, name: name || 'BrandMeister Operator', city: '' });
-      }
-
-      const info = { id, cs, name, city: '', tgNum, slot, master };
-      if (isPrimary) handlePrimaryStart(info);
-      if (isSecondary) handleSecondaryEvent(info, false);
-    }
-
-    return {
-      getSnapshot,
-      subscribe(fn) { listeners.add(fn); fn(getSnapshot()); return () => listeners.delete(fn); },
-      setConnState,
-      setHomeGrid,
-      setTheme,
-      setPrimaryTg,
-      toggleSecondaryTg,
-      updateChannel,
-      ingest
-    };
-  }
-
-  // =========================================================================
-  // 5. BRANDMEISTER HOSE CLIENT
-  // =========================================================================
-  function connectHose(cfg, store) {
-    if (typeof window.io !== 'function') {
-      store.setConnState('err');
-      return null;
-    }
-    const socket = window.io(cfg.socketUrl, {
-      path: cfg.socketPath,
-      transports: ['websocket', 'polling'],
-      timeout: 10000
-    });
-    socket.on('connect', () => {
-      store.setConnState('live');
-      socket.emit('join', 'everything');
-    });
-    socket.onAny((eventName, ...args) => {
-      if (eventName === 'mqtt' || eventName === 'lh' || eventName === 'call') {
-        store.ingest(args[0]);
-      }
-    });
-    socket.on('disconnect', () => store.setConnState('offline'));
-    socket.on('connect_error', () => store.setConnState('err'));
-    return socket;
-  }
-
-  // =========================================================================
-  // 6. LAYOUT LOADER (SHADOW DOM + THEME INJECTION)
-  // =========================================================================
-  async function mountLayout(hostEl, layoutName, api) {
-    const [themeCss, layoutHtml] = await Promise.all([
-      fetch('./themes.css').then(r => r.ok ? r.text() : ''),
-      fetch(`./layouts/${layoutName}.htm`).then(r => {
-        if (!r.ok) throw new Error(`Layout not found: ${layoutName}`);
-        return r.text();
-      })
-    ]);
-
-    if (typeof window.__talkmapCleanup === 'function') {
-      window.__talkmapCleanup();
-      window.__talkmapCleanup = null;
-    }
-
-    const shadow = hostEl.shadowRoot || hostEl.attachShadow({ mode: 'open' });
-    const tpl = document.createElement('template');
-    tpl.innerHTML = layoutHtml;
-
-    const scripts = Array.from(tpl.content.querySelectorAll('script'));
-    scripts.forEach(s => s.remove());
-
-    shadow.innerHTML = '';
-    const themeStyle = document.createElement('style');
-    themeStyle.id = 'tmThemeStyle';
-    themeStyle.textContent = themeCss;
-    shadow.appendChild(themeStyle);
-    shadow.appendChild(tpl.content.cloneNode(true));
-
-    window.__talkmapRoot = shadow;
-    window.__talkmap = api;
-
-    for (const oldScript of scripts) {
-      const s = document.createElement('script');
-      s.textContent = oldScript.textContent;
-      shadow.appendChild(s);
-    }
-  }
-
-  // =========================================================================
-  // 7. APP BOOTSTRAP
-  // =========================================================================
-  async function boot() {
-    let cfg = { ...DEFAULT_CONFIG };
-    try {
-      const res = await fetch('./config.json');
-      if (res.ok) cfg = { ...cfg, ...(await res.json()) };
-    } catch {}
-
-    const hostEl = document.getElementById('tmHost');
-    const store = createStore(cfg);
-    hostEl.setAttribute('data-theme', store.getSnapshot().theme);
-
-    const layoutName = lsGet(LS.layout, cfg.defaultLayout);
-
-    const api = {
-      getState: () => store.getSnapshot(),
-      onUpdate: (fn) => store.subscribe(fn),
-      setPrimaryTg: (tg, opts) => store.setPrimaryTg(tg, opts),
-      toggleSecondaryTg: (tg) => store.toggleSecondaryTg(tg),
-      updateChannel: (index, tg, label) => store.updateChannel(index, tg, label),
-      setHomeGrid: (grid) => store.setHomeGrid(grid),
-      setTheme: (name) => store.setTheme(name, hostEl),
-      loadWorldRings: () => loadWorldRings(cfg.worldAtlasUrl),
-      haversine,
-      getPalette: () => {
-        const cs = getComputedStyle(hostEl);
-        const read = (k, fb) => (cs.getPropertyValue(k) || '').trim() || fb;
-        return {
-          bg: read('--tm-bg', '#050a14'),
-          bgGrad: read('--tm-bg-grad', '#0a1628'),
-          land: read('--tm-map-land', 'rgba(20,48,76,0.72)'),
-          stroke: read('--tm-map-stroke', 'rgba(56,189,248,0.24)'),
-          grid: read('--tm-map-grid', 'rgba(56,189,248,0.07)'),
-          arc: read('--tm-map-arc', 'rgba(56,189,248,0.85)'),
-          pulse: read('--tm-map-pulse', '16, 185, 129'),
-          pillBg: read('--tm-pill-bg', 'rgba(9,17,32,0.82)'),
-          text: read('--tm-text', '#f1f5f9'),
-          accent: read('--tm-accent', '#38bdf8'),
-          live: read('--tm-live', '#34d399')
+          return rev ? pts.reverse() : pts;
         };
-      },
-      openHoseline: (tg) => {
-        if (!tg) return;
-        const win = window.open(
-          `https://hose.brandmeister.network/#/player/${encodeURIComponent(tg)}`,
-          'bm_hoseline_audio',
-          'width=460,height=320,resizable=yes,scrollbars=yes'
-        );
-        if (win) win.focus();
+        const geom = topo.objects.countries.geometries || [];
+        for (const g of geom) {
+          const polys = g.type === 'Polygon' ? [g.arcs] : (g.type === 'MultiPolygon' ? g.arcs : []);
+          for (const poly of polys) {
+            if (!poly[0]) continue;
+            let ring = [];
+            for (const ai of poly[0]) ring = ring.concat(decodeArc(ai));
+            if (ring.length > 2) rings.push(ring);
+          }
+        }
+        return rings;
+      } catch { return []; }
+    }
+  };
+
+  fetch('config.json')
+    .then(r => (r.ok ? r.json() : {}))
+    .then(userCfg => {
+      cfg = { ...DEFAULT_CONFIG, ...userCfg };
+      state.appName = cfg.appName;
+      state.tgDirectory = userCfg.tgDirectory || DEFAULT_CONFIG.tgDirectory;
+      if (!saved.channels && Array.isArray(userCfg.channels)) state.channels = userCfg.channels;
+      if (!saved.homeGrid && userCfg.homeGrid) {
+        state.homeGrid = userCfg.homeGrid;
+        state.homeCoord = gridToLatLon(userCfg.homeGrid);
       }
-    };
-
-    await mountLayout(hostEl, layoutName, api);
-    connectHose(cfg, store);
-  }
-
-  boot().catch(err => console.error('TalkMap boot error:', err));
+      emit();
+    })
+    .catch(() => {})
+    .finally(connectHose);
 })();
