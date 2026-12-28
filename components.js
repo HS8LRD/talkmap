@@ -187,7 +187,7 @@
             <div class="tm-top-left">
               <div class="tm-brand" style="border-right:none;padding-right:0;">
                 <span>((<span class="tm-brand-accent">•</span>))</span>
-                <span>TalkMap by A65IV</span>
+                <span>TalkMap</span><span class="tm-brand-accent">by A65IV</span>
               </div>
             </div>
             <div class="tm-top-right">
