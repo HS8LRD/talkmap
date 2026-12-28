@@ -142,9 +142,10 @@
   /* Hero Card */
   .tm-main {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     flex: 1;
     min-height: 0;
+    padding-top: 4px;
     pointer-events: none;
   }
   .tm-talker-card {
@@ -635,9 +636,10 @@ function draw(now) {
     zoom += (targetZoom - zoom) * 0.06;
 
     const target = state.active ? state.active.coord : state.homeCoord;
-    const focus = state.isTx && state.active
-      ? { lon: target.lon, lat: Math.max(-55, Math.min(65, target.lat)) }
-      : { lon: target.lon, lat: target.lat * 0.45 };
+    const focus = {
+      lon: target.lon,
+      lat: Math.max(-55, Math.min(65, target.lat))
+    };
 
     centerLon = ((centerLon + shortestLonDelta(centerLon, focus.lon) * 0.08 + 540) % 360) - 180;
     centerLat += (focus.lat - centerLat) * 0.08;
