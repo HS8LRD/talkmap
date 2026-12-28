@@ -10,7 +10,7 @@
     return;
   }
 
-  const { LS, DEFAULT_CONFIG, lsGet, haversine, loadWorldRings, createStore, connectHose } = svc;
+  const { DEFAULT_CONFIG, haversine, loadWorldRings, createStore, connectHose } = svc;
 
   async function mountLayout(hostEl, layoutName, api) {
     const [themeCss, layoutHtml] = await Promise.all([
@@ -73,6 +73,7 @@
       toggleSecondaryTg: (tg) => store.toggleSecondaryTg(tg),
       updateChannel: (index, tg, label) => store.updateChannel(index, tg, label),
       setHomeGrid: (grid) => store.setHomeGrid(grid),
+      setMyCallsign: (cs) => store.setMyCallsign(cs),
       setTheme: (name) => store.setTheme(name, hostEl),
       loadWorldRings: () => loadWorldRings(cfg.worldAtlasUrl),
       haversine,
