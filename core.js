@@ -18,6 +18,7 @@
   // =========================================================================
   const LS = {
     homeGrid: 'talkmap_home_grid_v1',
+    channels: 'talkmap_channels_v1',
     primaryTg: 'talkmap_primary_tg_v1',
     secondaryTgs: 'talkmap_secondary_tgs_v1',
     theme: 'talkmap_theme_v1',
@@ -42,7 +43,8 @@
       { id: '91', label: 'WW 91', tg: '91' },
       { id: '424', label: 'UAE 424', tg: '424' },
       { id: '510', label: 'IDN 510', tg: '510' }
-    ]
+    ],
+    tgDirectory: []
   };
 
   function lsGet(key, fallback = null) {
@@ -264,6 +266,16 @@
   function createStore(cfg) {
     const savedGrid = lsGet(LS.homeGrid, cfg.homeGrid);
     const savedPrimary = normalizeTg(lsGet(LS.primaryTg, ''));
+
+    let savedChannels = Array.isArray(cfg.channels) ? cfg.channels : [];
+    try {
+      const rawCh = lsGet(LS.channels, '');
+      if (rawCh) {
+        const parsed = JSON.parse(rawCh);
+        if (Array.isArray(parsed) && parsed.length) savedChannels = parsed;
+      }
+    } catch {}
+
     let savedSecondary = [];
     try {
       const rawSec = lsGet(LS.secondaryTgs, '[]');
@@ -274,10 +286,11 @@
       appName: cfg.appName,
       homeGrid: savedGrid,
       homeCoord: maidenheadToLatLon(savedGrid) || { lat: 25.075, lon: 55.145 },
-      channels: Array.isArray(cfg.channels) ? cfg.channels : [],
+      channels: savedChannels,
+      tgDirectory: (Array.isArray(cfg.tgDirectory) && cfg.tgDirectory.length) ? cfg.tgDirectory : savedChannels,
       theme: lsGet(LS.theme, cfg.defaultTheme),
       themes: cfg.themes || ['dark'],
-      connState: 'connecting', // connecting | live | offline | err
+      connState: 'connecting',
       primaryTg: savedPrimary || null,
       secondaryTgs: savedSecondary,
       isTx: false,
@@ -297,6 +310,8 @@
     function getSnapshot() {
       return {
         ...state,
+        channels: state.channels.slice(),
+        tgDirectory: state.tgDirectory.slice(),
         secondaryTgs: state.secondaryTgs.slice(),
         primaryHistory: state.primaryHistory.slice(),
         secondaryHistory: state.secondaryHistory.slice()
@@ -324,6 +339,11 @@
       state.homeGrid = clean;
       state.homeCoord = coord;
       lsSet(LS.homeGrid, clean);
+      if (state.active) {
+        const { km, brg } = haversine(state.homeCoord, state.active.coord);
+        state.active.distKm = km;
+        state.active.bearing = brg;
+      }
       emit();
       return true;
     }
@@ -359,6 +379,27 @@
       }
       lsSet(LS.secondaryTgs, JSON.stringify(state.secondaryTgs));
       emit();
+    }
+
+    function updateChannel(index, tg, label) {
+      const cleanTg = normalizeTg(tg);
+      if (!cleanTg || index < 0 || index >= state.channels.length) return false;
+      const oldTg = state.channels[index].tg;
+      const cleanLabel = String(label || `TG ${cleanTg}`).trim();
+
+      state.channels[index] = { id: cleanTg, label: cleanLabel, tg: cleanTg };
+      lsSet(LS.channels, JSON.stringify(state.channels));
+
+      if (state.primaryTg === oldTg) {
+        setPrimaryTg(cleanTg);
+      }
+      const sIdx = state.secondaryTgs.indexOf(oldTg);
+      if (sIdx >= 0) {
+        state.secondaryTgs[sIdx] = cleanTg;
+        lsSet(LS.secondaryTgs, JSON.stringify(state.secondaryTgs));
+      }
+      emit();
+      return true;
     }
 
     function handlePrimaryStart(info) {
@@ -468,7 +509,6 @@
     }
 
     function ingest(raw) {
-      // STRICT GATE: if neither primary nor secondary is selected, drop everything
       if (!state.primaryTg && state.secondaryTgs.length === 0) return;
 
       let payload = raw;
@@ -539,6 +579,7 @@
       setTheme,
       setPrimaryTg,
       toggleSecondaryTg,
+      updateChannel,
       ingest
     };
   }
@@ -632,6 +673,7 @@
       onUpdate: (fn) => store.subscribe(fn),
       setPrimaryTg: (tg) => store.setPrimaryTg(tg),
       toggleSecondaryTg: (tg) => store.toggleSecondaryTg(tg),
+      updateChannel: (index, tg, label) => store.updateChannel(index, tg, label),
       setHomeGrid: (grid) => store.setHomeGrid(grid),
       setTheme: (name) => store.setTheme(name, hostEl),
       loadWorldRings: () => loadWorldRings(cfg.worldAtlasUrl),
