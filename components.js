@@ -6,7 +6,7 @@
    - Validation feedback on Save
    ========================================================================== */
 
-(function () {
+(function () {  
   'use strict';
 
   function fallbackLatLonToMaidenhead(lat, lon) {
