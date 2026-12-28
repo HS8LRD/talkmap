@@ -1,12 +1,10 @@
 {
   "appName": "TalkMap",
   "homeGrid": "LL75NB",
-  {
-    "layouts": [
+  "layouts": [
       "world-map-v2",
       "globe-map-v2"
-    ]
-  }
+    ],
   "defaultLayout": "world-map-v2",
   "defaultTheme": "dark",
   "themes": ["dark", "bright", "blue", "amber", "green", "colorful"],
