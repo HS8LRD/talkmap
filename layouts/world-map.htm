@@ -225,6 +225,7 @@
     flex: 1;
     min-height: 0;
     padding-top: 2px;
+    overflow: hidden;
     pointer-events: none;
   }
   .tm-talker-card {
@@ -323,13 +324,14 @@
     white-space: nowrap;
   }
 
-  /* Bottom 70 / 30 Split */
+  /* Bottom 40% Split (70 / 30 on desktop) */
   .tm-bottom {
     display: grid;
     grid-template-columns: 7fr 3fr;
     gap: 12px;
-    flex-shrink: 0;
-    max-height: 34vh;
+    flex: 0 0 40vh;
+    height: 40vh;
+    min-height: 0;
   }
   .tm-bottom.no-secondary {
     grid-template-columns: 1fr;
@@ -344,6 +346,7 @@
     padding: 8px 12px;
     display: flex;
     flex-direction: column;
+    height: 100%;
     min-height: 0;
     overflow: hidden;
   }
@@ -371,6 +374,10 @@
   }
   .tm-list::-webkit-scrollbar { display: none; }
   .tm-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     padding: 12px;
     text-align: center;
     font-size: 0.85rem;
@@ -1012,7 +1019,7 @@
   function project(lon, lat, w, h, z = 1) {
     const mob = w <= 860;
     const fx = mob ? w * 0.5 : w * 0.62;
-    const fy = mob ? h * 0.48 : h * 0.44;
+    const fy = mob ? h * 0.38 : h * 0.36;
     const sx = ((w * (mob ? 1.55 : 1.05)) / 360) * z;
     return { x: fx + shortestLonDelta(centerLon, lon) * sx, y: fy - (lat - centerLat) * (sx * 1.15), sx };
   }
@@ -1041,7 +1048,7 @@
     centerLon = ((centerLon + shortestLonDelta(centerLon, focus.lon) * 0.08 + 540) % 360) - 180;
     centerLat += (focus.lat - centerLat) * 0.08;
 
-    const bg = ctx.createRadialGradient(w * 0.55, h * 0.45, 80, w * 0.55, h * 0.45, Math.max(w, h) * 0.9);
+    const bg = ctx.createRadialGradient(w * 0.55, h * 0.38, 80, w * 0.55, h * 0.38, Math.max(w, h) * 0.9);
     bg.addColorStop(0, palette.bgGrad);
     bg.addColorStop(1, palette.bg);
     ctx.fillStyle = bg;
