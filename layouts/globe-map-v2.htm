@@ -158,10 +158,27 @@
     .tm-main { flex: 1 1 auto; min-height: 0; align-items: flex-start; overflow: hidden; }
     .tm-talker-card { width: 100%; padding: 12px 14px; border-radius: 14px; }
     .tm-callsign { font-size: clamp(1.8rem, 7vw, 2.6rem); }
-    .tm-bottom { flex: 0 0 40dvh; height: 40dvh; max-height: 40dvh; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-    .tm-bottom > .tm-panel { min-height: 0; overflow: hidden; }
-    .tm-bottom.no-secondary > .tm-panel { flex: 1 1 100%; height: 100%; }
-    .tm-bottom:not(.no-secondary) > .tm-panel { flex: 1 1 0; height: calc(50% - 4px); }
+    .tm-bottom {
+      flex: 0 0 45dvh;
+      height: 45dvh;
+      max-height: 45dvh;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .tm-bottom > .tm-panel {
+      min-height: 0;
+      overflow: hidden;
+    }
+    .tm-bottom.no-secondary > .tm-panel {
+      flex: 1 1 100%;
+      height: 100%;
+    }
+    .tm-bottom:not(.no-secondary) > .tm-panel {
+      flex: 1 1 0;
+      height: calc(50% - 4px);
+    }
     .tm-p-row { grid-template-columns: 98px 1fr 52px 48px; gap: 6px; font-size: 0.82rem; }
     .tm-p-row .tm-master { display: none; }
   }
