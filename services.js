@@ -51,6 +51,29 @@
     tgDirectory: []
   };
 
+   function latLonToMaidenhead(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return '';
+    const adjLon = Math.max(-180, Math.min(179.999999, lon + 180));
+    const adjLat = Math.max(-90, Math.min(89.999999, lat + 90));
+
+    const fLon = Math.floor(adjLon / 20);
+    const fLat = Math.floor(adjLat / 10);
+    const sLon = Math.floor((adjLon % 20) / 2);
+    const sLat = Math.floor(adjLat % 10);
+    const xLon = Math.floor(((adjLon % 20) % 2) / (2 / 24));
+    const xLat = Math.floor((adjLat % 10) / (1 / 24));
+
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    return (
+      A.charAt(fLon) +
+      A.charAt(fLat) +
+      String(sLon) +
+      String(sLat) +
+      A.charAt(xLon).toLowerCase() +
+      A.charAt(xLat).toLowerCase()
+    ).toUpperCase();
+  }
+
   function lsGet(key, fallback = null) {
     try {
       const v = localStorage.getItem(key);
