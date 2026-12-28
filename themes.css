@@ -631,13 +631,22 @@
 
 @media (max-width: 600px) {
   .tm-card-top {
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .tm-card-left {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .tm-card-right {
-    align-items: flex-start;
-    text-align: left;
+    align-items: flex-end;
+    text-align: right;
+    flex: 0 0 auto;
+    max-width: 46%;
   }
 
   .tm-p-row {
