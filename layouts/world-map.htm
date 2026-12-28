@@ -467,6 +467,7 @@
   let centerLon = state.homeCoord.lon;
   let centerLat = state.homeCoord.lat;
   let zoom = 1.0;
+  let editingChannelIdx = null;
   let rafId = null;
 
   function formatAgo(tsMs) {
@@ -500,61 +501,86 @@
     }
     sel.value = s.theme;
 
-    // Primary buttons (click = select, double-click = edit via dropdown)
-    const pBar = $('tmPrimaryBar');
-    pBar.innerHTML = s.channels.map((ch, idx) => {
-      const act = s.primaryTg === ch.tg ? ' active' : '';
-      return `<button class="tm-btn${act}" data-idx="${idx}" data-ptg="${ch.tg}" type="button" title="Click to monitor • Double-click to change">${ch.label}</button>`;
-    }).join('');
+    // Primary buttons (click = select non-toggleable, double-click = edit via dropdown)
+    if (editingChannelIdx === null) {
+      const pBar = $('tmPrimaryBar');
+      pBar.innerHTML = s.channels.map((ch, idx) => {
+        const act = s.primaryTg === ch.tg ? ' active' : '';
+        return `<button class="tm-btn${act}" data-idx="${idx}" data-ptg="${ch.tg}" type="button" title="Click to monitor • Double-click to change">${ch.label}</button>`;
+      }).join('');
 
-    pBar.querySelectorAll('button').forEach(btn => {
-      const idx = Number(btn.getAttribute('data-idx'));
-      const tg = btn.getAttribute('data-ptg');
-      let clickTimer = null;
+      pBar.querySelectorAll('button').forEach(btn => {
+        const idx = Number(btn.getAttribute('data-idx'));
+        const tg = btn.getAttribute('data-ptg');
+        let clickTimer = null;
 
-      btn.addEventListener('click', () => {
-        clearTimeout(clickTimer);
-        clickTimer = setTimeout(() => {
-          api.setPrimaryTg(s.primaryTg === tg ? '' : tg);
-        }, 180);
-      });
+        btn.addEventListener('click', (e) => {
+          if (e.detail > 1) return;
+          clearTimeout(clickTimer);
+          clickTimer = setTimeout(() => {
+            if (editingChannelIdx !== null) return;
+            api.setPrimaryTg(tg);
+          }, 220);
+        });
 
-      btn.addEventListener('dblclick', (e) => {
-        e.stopPropagation();
-        clearTimeout(clickTimer);
+        btn.addEventListener('dblclick', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          clearTimeout(clickTimer);
+          if (editingChannelIdx !== null) return;
+          editingChannelIdx = idx;
 
-        const chSel = document.createElement('select');
-        chSel.className = 'tm-ch-select';
-        const dir = (s.tgDirectory && s.tgDirectory.length) ? s.tgDirectory : s.channels;
-        chSel.innerHTML =
-          dir.map(item => `<option value="${item.tg}" data-label="${item.label}">${item.label} (${item.tg})</option>`).join('') +
-          `<option value="__custom__">Custom TG…</option>`;
-        chSel.value = tg;
+          const chSel = document.createElement('select');
+          chSel.className = 'tm-ch-select';
+          const dir = (s.tgDirectory && s.tgDirectory.length) ? s.tgDirectory : s.channels;
+          chSel.innerHTML =
+            dir.map(item => `<option value="${item.tg}" data-label="${item.label}">${item.label} (${item.tg})</option>`).join('') +
+            `<option value="__custom__">Custom TG…</option>`;
 
-        btn.replaceWith(chSel);
-        chSel.focus();
+          const hasPreset = Array.from(chSel.options).some(o => o.value === tg);
+          chSel.value = hasPreset ? tg : '__custom__';
 
-        const restore = () => renderControls(api.getState());
-        const commit = () => {
-          if (chSel.value === '__custom__') {
-            const customTg = prompt('Enter TG number:', tg);
-            if (!customTg) return restore();
-            const cleanDigits = customTg.replace(/\D+/g, '');
-            const customLabel = prompt('Button label:', `TG ${cleanDigits}`);
-            api.updateChannel(idx, cleanDigits, customLabel || `TG ${cleanDigits}`);
-          } else {
+          btn.replaceWith(chSel);
+          chSel.focus();
+
+          let settled = false;
+          const finish = (apply) => {
+            if (settled) return;
+            settled = true;
+            const val = chSel.value;
             const opt = chSel.options[chSel.selectedIndex];
-            api.updateChannel(idx, chSel.value, opt ? opt.getAttribute('data-label') : `TG ${chSel.value}`);
-          }
-        };
+            editingChannelIdx = null;
 
-        chSel.addEventListener('change', commit);
-        chSel.addEventListener('blur', restore);
-        chSel.addEventListener('keydown', (ev) => {
-          if (ev.key === 'Escape') restore();
+            if (!apply) {
+              renderControls(api.getState());
+              return;
+            }
+
+            if (val === '__custom__') {
+              const customTg = prompt('Enter TG number:', tg);
+              const cleanDigits = (customTg || '').replace(/\D+/g, '');
+              if (!cleanDigits) {
+                renderControls(api.getState());
+                return;
+              }
+              const customLabel = prompt('Button label:', `TG ${cleanDigits}`);
+              api.updateChannel(idx, cleanDigits, (customLabel || '').trim() || `TG ${cleanDigits}`);
+            } else {
+              api.updateChannel(idx, val, opt ? opt.getAttribute('data-label') : `TG ${val}`);
+            }
+          };
+
+          chSel.addEventListener('change', () => finish(true));
+          chSel.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+            if (ev.key === 'Escape') { ev.preventDefault(); finish(false); }
+          });
+          chSel.addEventListener('blur', () => {
+            setTimeout(() => finish(false), 120);
+          });
         });
       });
-    });
+    }
 
     // Secondary toggle button + popover buttons
     $('tmSecToggleBtn').textContent = `👁 2nd (${s.secondaryTgs.length})`;
@@ -756,7 +782,6 @@
     const targetZoom = state.isTx && state.active ? 2.0 : 1.0;
     zoom += (targetZoom - zoom) * 0.06;
 
-    // Always center directly on the talker (no midpoint with homeCoord)
     const target = state.active ? state.active.coord : state.homeCoord;
     const focus = {
       lon: target.lon,
