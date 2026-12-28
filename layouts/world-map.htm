@@ -636,14 +636,11 @@ function draw(now) {
 
     const target = state.active ? state.active.coord : state.homeCoord;
     const focus = state.isTx && state.active
-      ? {
-          lon: state.homeCoord.lon + shortestLonDelta(state.homeCoord.lon, target.lon) * 0.5,
-          lat: (state.homeCoord.lat + target.lat) * 0.5
-        }
+      ? { lon: target.lon, lat: Math.max(-55, Math.min(65, target.lat)) }
       : { lon: target.lon, lat: target.lat * 0.45 };
 
-    centerLon = ((centerLon + shortestLonDelta(centerLon, focus.lon) * 0.065 + 540) % 360) - 180;
-    centerLat += (focus.lat - centerLat) * 0.065;
+    centerLon = ((centerLon + shortestLonDelta(centerLon, focus.lon) * 0.08 + 540) % 360) - 180;
+    centerLat += (focus.lat - centerLat) * 0.08;
 
     const bg = ctx.createRadialGradient(w * 0.55, h * 0.45, 80, w * 0.55, h * 0.45, Math.max(w, h) * 0.9);
     bg.addColorStop(0, palette.bgGrad);
