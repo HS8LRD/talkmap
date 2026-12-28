@@ -265,7 +265,6 @@
   // =========================================================================
   function createStore(cfg) {
     const savedGrid = lsGet(LS.homeGrid, cfg.homeGrid);
-    const savedPrimary = normalizeTg(lsGet(LS.primaryTg, ''));
 
     let savedChannels = Array.isArray(cfg.channels) ? cfg.channels : [];
     try {
@@ -275,6 +274,9 @@
         if (Array.isArray(parsed) && parsed.length) savedChannels = parsed;
       }
     } catch {}
+
+    const defaultPrimary = savedChannels.length ? normalizeTg(savedChannels[0].tg) : '';
+    const savedPrimary = normalizeTg(lsGet(LS.primaryTg, defaultPrimary)) || defaultPrimary;
 
     let savedSecondary = [];
     try {
@@ -356,8 +358,10 @@
       emit();
     }
 
-    function setPrimaryTg(tg) {
+    function setPrimaryTg(tg, { allowEmpty = false } = {}) {
       const clean = normalizeTg(tg);
+      if (!clean && !allowEmpty) return;
+      if (clean && state.primaryTg === clean) return; // non-toggleable: keep active channel
       clearTimeout(watchdogTimer);
       state.primaryTg = clean || null;
       state.isTx = false;
@@ -390,8 +394,13 @@
       state.channels[index] = { id: cleanTg, label: cleanLabel, tg: cleanTg };
       lsSet(LS.channels, JSON.stringify(state.channels));
 
-      if (state.primaryTg === oldTg) {
-        setPrimaryTg(cleanTg);
+      if (state.primaryTg === oldTg && oldTg !== cleanTg) {
+        clearTimeout(watchdogTimer);
+        state.primaryTg = cleanTg;
+        state.isTx = false;
+        state.active = null;
+        state.primaryHistory = [];
+        lsSet(LS.primaryTg, state.primaryTg);
       }
       const sIdx = state.secondaryTgs.indexOf(oldTg);
       if (sIdx >= 0) {
@@ -671,7 +680,7 @@
     const api = {
       getState: () => store.getSnapshot(),
       onUpdate: (fn) => store.subscribe(fn),
-      setPrimaryTg: (tg) => store.setPrimaryTg(tg),
+      setPrimaryTg: (tg, opts) => store.setPrimaryTg(tg, opts),
       toggleSecondaryTg: (tg) => store.toggleSecondaryTg(tg),
       updateChannel: (index, tg, label) => store.updateChannel(index, tg, label),
       setHomeGrid: (grid) => store.setHomeGrid(grid),
