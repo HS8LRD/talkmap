@@ -254,12 +254,25 @@
     white-space: nowrap;
   }
   .tm-talker-time {
-    margin-top: 14px;
+    margin-top: 12px;
     font-size: clamp(1.1rem, 1.5vw, 1.7rem);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
-  .tm-talker-date { font-size: 0.82rem; color: var(--tm-muted); }
+  .tm-talker-date { font-size: 0.8rem; color: var(--tm-muted); }
+  .tm-wx-pill {
+    margin-top: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--tm-border);
+    background: var(--tm-pill-bg);
+    font-size: 0.78rem;
+    color: var(--tm-text);
+    white-space: nowrap;
+  }
   .tm-dist-bar {
     margin-top: 8px;
     font-size: 0.86rem;
@@ -420,6 +433,7 @@
             <div class="tm-tg-pill" id="tmTg">TG —</div>
             <div class="tm-talker-time" id="tmTalkerTime">--:--</div>
             <div class="tm-talker-date" id="tmTalkerDate">—</div>
+            <div class="tm-wx-pill" id="tmWxPill" style="display:none">—</div>
             <div class="tm-dist-bar" id="tmDistBar" style="display:none">
               <span id="tmDistText">—</span>
             </div>
@@ -480,6 +494,37 @@
   function formatClock(d) {
     const pad = (n) => String(n).padStart(2, '0');
     return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function formatLocalTime(tz) {
+    const now = new Date();
+    if (!tz) {
+      return {
+        time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+        date: now.toDateString()
+      };
+    }
+    try {
+      const time = new Intl.DateTimeFormat('en-GB', {
+        timeZone: tz,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(now);
+      const date = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric'
+      }).format(now);
+      const shortTz = tz.split('/').pop().replace(/_/g, ' ');
+      return { time, date: `${date} • ${shortTz}` };
+    } catch {
+      return {
+        time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+        date: now.toDateString()
+      };
+    }
   }
 
   function renderControls(s) {
@@ -609,6 +654,7 @@
       $('tmTg').textContent = 'TG —';
       $('tmTalkerTime').textContent = '--:--';
       $('tmTalkerDate').textContent = '—';
+      $('tmWxPill').style.display = 'none';
       $('tmDistBar').style.display = 'none';
       $('tmPrimaryHead').textContent = '● PRIMARY — LAST HEARD';
       $('tmPrimaryList').innerHTML = '<div class="tm-empty">Select a TG button in the top bar to start monitoring.</div>';
@@ -619,18 +665,30 @@
       $('tmName').textContent = 'Standby';
       $('tmLocation').textContent = `Listening on TG ${s.primaryTg}…`;
       $('tmTg').textContent = `TG ${s.primaryTg}`;
+      $('tmTalkerTime').textContent = '--:--';
+      $('tmTalkerDate').textContent = '—';
+      $('tmWxPill').style.display = 'none';
       $('tmDistBar').style.display = 'none';
       $('tmPrimaryHead').textContent = `● PRIMARY TG ${s.primaryTg} — LAST HEARD`;
       $('tmPrimaryList').innerHTML = `<div class="tm-empty">Waiting for activity on TG ${s.primaryTg}…</div>`;
     } else {
       const a = s.active;
-      const d = new Date(a.startMs);
+      const lt = formatLocalTime(a.timezone);
       $('tmCallsign').textContent = a.cs;
       $('tmName').textContent = a.name;
       $('tmLocation').textContent = a.location;
       $('tmTg').textContent = `TG ${a.tgNum} • TS${a.slot}`;
-      $('tmTalkerTime').textContent = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-      $('tmTalkerDate').textContent = d.toDateString();
+      $('tmTalkerTime').textContent = lt.time;
+      $('tmTalkerDate').textContent = lt.date;
+
+      if (a.weather) {
+        $('tmWxPill').style.display = 'inline-flex';
+        $('tmWxPill').textContent = `${a.weather.icon} ${a.weather.tempC}°C • ${a.weather.windKmh} km/h`;
+        $('tmWxPill').title = a.weather.desc || '';
+      } else {
+        $('tmWxPill').style.display = 'none';
+      }
+
       if (a.iso) {
         $('tmFlag').src = `https://flagcdn.com/w160/${a.iso}.png`;
         $('tmFlag').style.visibility = 'visible';
@@ -742,7 +800,7 @@
 
   const clockIv = setInterval(() => {
     $('tmClock').textContent = formatClock(new Date());
-    if (state.primaryHistory.length || state.secondaryHistory.length) renderData(state);
+    if (state.active || state.primaryHistory.length || state.secondaryHistory.length) renderData(state);
   }, 1000);
   $('tmClock').textContent = formatClock(new Date());
 
