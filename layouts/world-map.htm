@@ -427,6 +427,7 @@
   let palette = api.getPalette();
   let centerLon = state.homeCoord.lon;
   let centerLat = state.homeCoord.lat * 0.45;
+  let zoom = 1.0;
   let rafId = null;
 
   function formatAgo(tsMs) {
@@ -610,13 +611,13 @@
   resize();
 
   function shortestLonDelta(a, b) { return ((b - a + 540) % 360) - 180; }
-  function project(lon, lat, w, h) {
-    const mob = w <= 860;
-    const fx = mob ? w * 0.5 : w * 0.62;
-    const fy = mob ? h * 0.48 : h * 0.44;
-    const sx = (w * (mob ? 1.55 : 1.05)) / 360;
-    return { x: fx + shortestLonDelta(centerLon, lon) * sx, y: fy - (lat - centerLat) * (sx * 1.15), sx };
-  }
+  function project(lon, lat, w, h, z = 1) {
+  const mob = w <= 860;
+  const fx = mob ? w * 0.5 : w * 0.62;
+  const fy = mob ? h * 0.48 : h * 0.44;
+  const sx = ((w * (mob ? 1.55 : 1.05)) / 360) * z;
+  return { x: fx + shortestLonDelta(centerLon, lon) * sx, y: fy - (lat - centerLat) * (sx * 1.15), sx };
+}
   function gcPoint(a, b, t) {
     const rad = Math.PI / 180, deg = 180 / Math.PI;
     const lat1 = a.lat * rad, lon1 = a.lon * rad, lat2 = b.lat * rad, lon2 = b.lon * rad;
@@ -628,11 +629,21 @@
     return { lat: Math.atan2(k1*z1+k2*z2, Math.hypot(k1*x1+k2*x2, k1*y1+k2*y2))*deg, lon: Math.atan2(k1*y1+k2*y2, k1*x1+k2*x2)*deg };
   }
 
-  function draw(now) {
+function draw(now) {
     const w = window.innerWidth, h = window.innerHeight;
+    const targetZoom = state.isTx && state.active ? 2.0 : 1.0;
+    zoom += (targetZoom - zoom) * 0.06;
+
     const target = state.active ? state.active.coord : state.homeCoord;
-    centerLon = ((centerLon + shortestLonDelta(centerLon, target.lon) * 0.055 + 540) % 360) - 180;
-    centerLat += (target.lat * 0.45 - centerLat) * 0.055;
+    const focus = state.isTx && state.active
+      ? {
+          lon: state.homeCoord.lon + shortestLonDelta(state.homeCoord.lon, target.lon) * 0.5,
+          lat: (state.homeCoord.lat + target.lat) * 0.5
+        }
+      : { lon: target.lon, lat: target.lat * 0.45 };
+
+    centerLon = ((centerLon + shortestLonDelta(centerLon, focus.lon) * 0.065 + 540) % 360) - 180;
+    centerLat += (focus.lat - centerLat) * 0.065;
 
     const bg = ctx.createRadialGradient(w * 0.55, h * 0.45, 80, w * 0.55, h * 0.45, Math.max(w, h) * 0.9);
     bg.addColorStop(0, palette.bgGrad);
@@ -643,15 +654,15 @@
     ctx.strokeStyle = palette.grid;
     ctx.lineWidth = 0.7;
     for (let lat = -60; lat <= 60; lat += 30) {
-      const y = project(centerLon, lat, w, h).y;
+      const y = project(centerLon, lat, w, h, zoom).y;
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
     }
     for (let lon = -180; lon < 180; lon += 30) {
-      const x = project(lon, 0, w, h).x;
+      const x = project(lon, 0, w, h, zoom).x;
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
     }
 
-    const worldW = project(0, 0, w, h).sx * 360;
+    const worldW = project(0, 0, w, h, zoom).sx * 360;
     ctx.fillStyle = palette.land;
     ctx.strokeStyle = palette.stroke;
     ctx.lineWidth = 0.85;
@@ -661,7 +672,7 @@
         let prevX = null, prevLon = null;
         for (let i = 0; i < ring.length; i++) {
           const [lon, lat] = ring[i];
-          const p = project(lon, lat, w, h);
+          const p = project(lon, lat, w, h, zoom);
           const x = p.x + shift;
           if (i === 0 || (prevLon !== null && Math.abs(lon - prevLon) > 180) || (prevX !== null && Math.abs(x - prevX) > worldW * 0.45)) ctx.moveTo(x, p.y);
           else ctx.lineTo(x, p.y);
@@ -671,8 +682,8 @@
       }
     }
 
-    const homeP = project(state.homeCoord.lon, state.homeCoord.lat, w, h);
-    const talkP = project(target.lon, target.lat, w, h);
+    const homeP = project(state.homeCoord.lon, state.homeCoord.lat, w, h, zoom);
+    const talkP = project(target.lon, target.lat, w, h, zoom);
 
     if (state.isTx && state.active) {
       const { km, brg } = api.haversine(state.homeCoord, target);
@@ -686,7 +697,7 @@
         let prevX = null;
         for (let i = 0; i <= 60; i++) {
           const pt = gcPoint(target, state.homeCoord, i / 60);
-          const p = project(pt.lon, pt.lat, w, h);
+          const p = project(pt.lon, pt.lat, w, h, zoom);
           if (i === 0 || (prevX !== null && Math.abs(p.x - prevX) > worldW * 0.45)) ctx.moveTo(p.x, p.y);
           else ctx.lineTo(p.x, p.y);
           prevX = p.x;
@@ -695,13 +706,13 @@
         ctx.restore();
 
         const mid = gcPoint(target, state.homeCoord, 0.5);
-        const mp = project(mid.lon, mid.lat, w, h);
+        const mp = project(mid.lon, mid.lat, w, h, zoom);
         const txt = `${km.toLocaleString()} km • ${brg}°`;
         ctx.font = '500 12px "Segoe UI", sans-serif';
         const tw = ctx.measureText(txt).width + 16;
         ctx.fillStyle = palette.pillBg;
         ctx.strokeStyle = palette.stroke;
-        ctx.beginPath(); ctx.roundRect(mp.x - tw/2, mp.y - 12, tw, 24, 12); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.roundRect(mp.x - tw / 2, mp.y - 12, tw, 24, 12); ctx.fill(); ctx.stroke();
         ctx.fillStyle = palette.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, mp.x, mp.y);
 
         ctx.fillStyle = palette.accent;
