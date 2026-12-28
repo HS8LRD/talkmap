@@ -3,7 +3,7 @@
    Sections:
      1. CONFIG & STORAGE
      2. GEO & MAIDENHEAD
-     3. RADIOID LOOKUP CACHE
+     3. RADIOID + HAMDB + OPEN-METEO CACHES
      4. STORE (PRIMARY + SECONDARY TG ROUTING)
      5. BRANDMEISTER HOSE CLIENT
      6. LAYOUT LOADER (SHADOW DOM + THEME INJECTION)
@@ -24,6 +24,7 @@
     theme: 'talkmap_theme_v1',
     layout: 'talkmap_layout_v1',
     idCache: 'talkmap_radioid_cache_v1',
+    geoCache: 'talkmap_hamdb_cache_v1',
     worldMap: 'webtion_world_110m_v1'
   };
 
@@ -220,7 +221,7 @@
   }
 
   // =========================================================================
-  // 3. RADIOID LOOKUP CACHE
+  // 3. RADIOID + HAMDB + OPEN-METEO CACHES
   // =========================================================================
   let idCache = {};
   const idInFlight = new Set();
@@ -257,6 +258,92 @@
       }
     } catch {} finally {
       idInFlight.delete(id);
+    }
+  }
+
+  let geoCache = {};
+  const geoInFlight = new Set();
+  try {
+    const raw = lsGet(LS.geoCache);
+    if (raw) geoCache = JSON.parse(raw) || {};
+  } catch {}
+
+  function cacheSetGeo(cs, entry) {
+    geoCache[cs] = entry;
+    lsSet(LS.geoCache, JSON.stringify(geoCache));
+  }
+
+  async function resolveCallsignGeo(callsign, cb) {
+    const cs = String(callsign || '').trim().toUpperCase().split(/[/-]/)[0];
+    if (!cs) return;
+    if (geoCache[cs]) { cb(geoCache[cs]); return; }
+    if (geoInFlight.has(cs)) return;
+    geoInFlight.add(cs);
+    try {
+      const res = await fetch(`https://api.hamdb.org/v1/${encodeURIComponent(cs)}/json/talkmap`);
+      if (res.ok) {
+        const json = await res.json();
+        const u = json && json.hamdb && json.hamdb.callsign;
+        const lat = Number(u && u.lat);
+        const lon = Number(u && u.lon);
+        if (u && Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0)) {
+          const city = [u.addr2, u.state, u.country].filter(Boolean).join(', ');
+          const entry = { lat, lon, grid: u.grid || '', city };
+          cacheSetGeo(cs, entry);
+          cb(entry);
+        }
+      }
+    } catch {} finally {
+      geoInFlight.delete(cs);
+    }
+  }
+
+  const wxCache = new Map();
+  const wxInFlight = new Set();
+  const WX_TTL_MS = 20 * 60 * 1000;
+
+  function wmoToIconText(code, isDay) {
+    if (code === 0) return [isDay ? '☀️' : '🌙', 'Clear'];
+    if (code <= 2) return [isDay ? '🌤️' : '☁️', 'Partly cloudy'];
+    if (code === 3) return ['☁️', 'Overcast'];
+    if (code === 45 || code === 48) return ['🌫️', 'Fog'];
+    if (code >= 51 && code <= 67) return ['🌧️', 'Rain'];
+    if (code >= 71 && code <= 77) return ['❄️', 'Snow'];
+    if (code >= 80 && code <= 82) return ['🌦️', 'Showers'];
+    if (code >= 85 && code <= 86) return ['🌨️', 'Snow showers'];
+    if (code >= 95) return ['⛈️', 'Storm'];
+    return ['🌡️', ''];
+  }
+
+  async function resolveWeather(lat, lon, cb) {
+    const key = `${lat.toFixed(1)},${lon.toFixed(1)}`;
+    const hit = wxCache.get(key);
+    if (hit && (Date.now() - hit.ts) < WX_TTL_MS) {
+      cb(hit.data);
+      return;
+    }
+    if (wxInFlight.has(key)) return;
+    wxInFlight.add(key);
+    try {
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&current=temperature_2m,weather_code,is_day,wind_speed_10m&timezone=auto`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const json = await res.json();
+        if (json && json.current) {
+          const [icon, desc] = wmoToIconText(json.current.weather_code, json.current.is_day === 1);
+          const data = {
+            tempC: Math.round(json.current.temperature_2m),
+            windKmh: Math.round(json.current.wind_speed_10m),
+            icon,
+            desc,
+            timezone: json.timezone || ''
+          };
+          wxCache.set(key, { ts: Date.now(), data });
+          cb(data);
+        }
+      }
+    } catch {} finally {
+      wxInFlight.delete(key);
     }
   }
 
@@ -361,7 +448,7 @@
     function setPrimaryTg(tg, { allowEmpty = false } = {}) {
       const clean = normalizeTg(tg);
       if (!clean && !allowEmpty) return;
-      if (clean && state.primaryTg === clean) return; // non-toggleable: keep active channel
+      if (clean && state.primaryTg === clean) return;
       clearTimeout(watchdogTimer);
       state.primaryTg = clean || null;
       state.isTx = false;
@@ -411,6 +498,43 @@
       return true;
     }
 
+    function enrichActiveLocationAndWeather(cs, tgNum) {
+      // 1. Fetch exact HamDB coordinates
+      resolveCallsignGeo(cs, (exact) => {
+        if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
+        const { km, brg } = haversine(state.homeCoord, { lat: exact.lat, lon: exact.lon });
+        state.active.coord = { lat: exact.lat, lon: exact.lon };
+        if (exact.city) {
+          state.active.location = exact.city;
+          state.active.label = `${cs} • ${exact.city}`;
+        }
+        state.active.distKm = km;
+        state.active.bearing = brg;
+        emit();
+
+        // 2. Re-fetch weather + timezone at exact coordinates
+        resolveWeather(exact.lat, exact.lon, (wx) => {
+          if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
+          state.active.weather = wx;
+          state.active.timezone = wx.timezone;
+          emit();
+        });
+      });
+
+      // Kick off immediate weather lookup from initial prefix coordinates too
+      if (state.active && state.active.cs === cs && state.active.tgNum === tgNum) {
+        const { lat, lon } = state.active.coord;
+        resolveWeather(lat, lon, (wx) => {
+          if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
+          if (!state.active.weather) {
+            state.active.weather = wx;
+            state.active.timezone = wx.timezone;
+            emit();
+          }
+        });
+      }
+    }
+
     function handlePrimaryStart(info) {
       const isSame = state.isTx && state.active &&
         state.active.tgNum === info.tgNum &&
@@ -438,6 +562,8 @@
         distKm: km,
         bearing: brg,
         label: `${info.cs} • ${info.city || geo.country}`,
+        weather: null,
+        timezone: '',
         startMs: now
       };
 
@@ -465,6 +591,7 @@
 
       resetWatchdog(info.cs, info.id, info.tgNum);
       emit();
+      enrichActiveLocationAndWeather(info.cs, info.tgNum);
     }
 
     function endPrimaryCall(cs, id, tgNum, durSec) {
