@@ -32,7 +32,7 @@
     width: 100%;
     height: 100%;
     padding: 12px 16px 14px;
-    gap: 12px;
+    gap: 8px;
   }
 
   /* Top Bar */
@@ -62,31 +62,7 @@
     white-space: nowrap;
   }
   .tm-brand-accent { color: var(--tm-accent); }
-  
-.tm-grid-badge {
-    color: #fbbf24;
-    border-bottom: 1px dashed rgba(251, 191, 36, 0.7);
-    padding: 1px 5px;
-    border-radius: 4px;
-    cursor: pointer;
-    font-weight: 600;
-  }
-  .tm-grid-badge:hover {
-    background: rgba(251, 191, 36, 0.14);
-    color: #fde68a;
-  }
-  .tm-grid-input {
-    width: 78px;
-    background: rgba(2, 6, 23, 0.85);
-    color: #fde68a;
-    border: 1px solid #fbbf24;
-    border-radius: 4px;
-    padding: 1px 6px;
-    font-size: 0.78rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    text-transform: uppercase;
-    outline: none;
-  }
+
   .tm-channels { display: flex; align-items: center; gap: 6px; }
   .tm-btn {
     padding: 5px 10px;
@@ -111,6 +87,18 @@
     background: var(--tm-live-bg);
     color: var(--tm-live);
     border-color: var(--tm-live);
+  }
+
+  .tm-ch-select {
+    background: var(--tm-popover-bg);
+    color: var(--tm-text);
+    border: 1px solid var(--tm-accent);
+    border-radius: 6px;
+    padding: 4px 6px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    outline: none;
+    cursor: pointer;
   }
 
   .tm-sec-wrap { position: relative; }
@@ -156,6 +144,30 @@
     font-size: 0.8rem; color: var(--tm-muted); white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
+  .tm-grid-badge {
+    color: #fbbf24;
+    border-bottom: 1px dashed rgba(251, 191, 36, 0.7);
+    padding: 1px 5px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .tm-grid-badge:hover {
+    background: rgba(251, 191, 36, 0.14);
+    color: #fde68a;
+  }
+  .tm-grid-input {
+    width: 78px;
+    background: rgba(2, 6, 23, 0.85);
+    color: #fde68a;
+    border: 1px solid #fbbf24;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 0.78rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    text-transform: uppercase;
+    outline: none;
+  }
   .tm-conn-dot {
     width: 8px; height: 8px; border-radius: 50%;
     background: var(--tm-muted); display: inline-block;
@@ -163,7 +175,7 @@
   .tm-conn-dot.live { background: var(--tm-live); box-shadow: 0 0 8px var(--tm-live); }
   .tm-conn-dot.err { background: var(--tm-tx-border); }
 
-  /* Hero Card */
+  /* Hero Card tucked right below top bar */
   .tm-main {
     display: flex;
     align-items: flex-start;
@@ -175,6 +187,7 @@
   }
   .tm-talker-card {
     pointer-events: auto;
+    margin-top: 0;
     width: min(50%, 620px);
     background: var(--tm-surface);
     border: 1px solid var(--tm-border);
@@ -381,7 +394,7 @@
       <div class="tm-top-right">
         <button class="tm-btn" id="tmListenBtn" type="button" title="Open Hoseline audio">🔊</button>
         <select class="tm-select" id="tmThemeSelect" title="Theme"></select>
-        <div class="tm-home-meta">
+        <div class="tm-home-meta" id="tmHomeMeta">
           <span class="tm-grid-badge" id="tmHomeGrid" title="Double-click to edit Maidenhead grid">LL75NB</span>
           <span>•</span>
           <span id="tmClock">--:--:--</span>
@@ -452,7 +465,7 @@
   let worldRings = [];
   let palette = api.getPalette();
   let centerLon = state.homeCoord.lon;
-  let centerLat = state.homeCoord.lat * 0.45;
+  let centerLat = state.homeCoord.lat;
   let zoom = 1.0;
   let rafId = null;
 
@@ -469,48 +482,13 @@
   }
 
   function renderControls(s) {
-  const gridEl = $('tmHomeGrid');
-  gridEl.addEventListener('dblclick', (e) => {
-    e.stopPropagation();
-    if (gridEl.dataset.editing === '1') return;
-    gridEl.dataset.editing = '1';
-
-    const input = document.createElement('input');
-    input.type = 'text';
-    input.className = 'tm-grid-input';
-    input.value = state.homeGrid;
-    input.maxLength = 6;
-    gridEl.replaceWith(input);
-    input.focus();
-    input.select();
-
-    const finish = (commit) => {
-      const next = input.value.trim().toUpperCase();
-      const restored = document.createElement('span');
-      restored.id = 'tmHomeGrid';
-      restored.className = 'tm-grid-badge';
-      restored.title = 'Double-click to edit Maidenhead grid';
-      restored.textContent = state.homeGrid;
-      input.replaceWith(restored);
-
-      // Re-attach by triggering a re-render or calling a helper
-      if (commit && next && api.setHomeGrid(next)) {
-        // store emits and re-renders
-      }
-      renderControls(api.getState());
-    };
-
-    input.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') finish(true);
-      if (ev.key === 'Escape') finish(false);
-    });
-    input.addEventListener('blur', () => finish(true));
-  });
-    
     $('tmAppName').textContent = s.appName || 'TalkMap';
-    $('tmHomeGrid').textContent = s.homeGrid;
+    const gridSpan = $('tmHomeGrid');
+    if (gridSpan && gridSpan.tagName === 'SPAN') {
+      gridSpan.textContent = s.homeGrid;
+    }
     $('tmConnDot').className = 'tm-conn-dot ' + (s.connState === 'live' ? 'live' : s.connState === 'err' || s.connState === 'offline' ? 'err' : '');
-    
+
     // Theme select
     const sel = $('tmThemeSelect');
     if (sel.options.length === 0) {
@@ -522,16 +500,59 @@
     }
     sel.value = s.theme;
 
-    // Primary buttons
+    // Primary buttons (click = select, double-click = edit via dropdown)
     const pBar = $('tmPrimaryBar');
-    pBar.innerHTML = s.channels.map(ch => {
+    pBar.innerHTML = s.channels.map((ch, idx) => {
       const act = s.primaryTg === ch.tg ? ' active' : '';
-      return `<button class="tm-btn${act}" data-ptg="${ch.tg}" type="button">${ch.label}</button>`;
+      return `<button class="tm-btn${act}" data-idx="${idx}" data-ptg="${ch.tg}" type="button" title="Click to monitor • Double-click to change">${ch.label}</button>`;
     }).join('');
+
     pBar.querySelectorAll('button').forEach(btn => {
+      const idx = Number(btn.getAttribute('data-idx'));
+      const tg = btn.getAttribute('data-ptg');
+      let clickTimer = null;
+
       btn.addEventListener('click', () => {
-        const tg = btn.getAttribute('data-ptg');
-        api.setPrimaryTg(s.primaryTg === tg ? '' : tg);
+        clearTimeout(clickTimer);
+        clickTimer = setTimeout(() => {
+          api.setPrimaryTg(s.primaryTg === tg ? '' : tg);
+        }, 180);
+      });
+
+      btn.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        clearTimeout(clickTimer);
+
+        const chSel = document.createElement('select');
+        chSel.className = 'tm-ch-select';
+        const dir = (s.tgDirectory && s.tgDirectory.length) ? s.tgDirectory : s.channels;
+        chSel.innerHTML =
+          dir.map(item => `<option value="${item.tg}" data-label="${item.label}">${item.label} (${item.tg})</option>`).join('') +
+          `<option value="__custom__">Custom TG…</option>`;
+        chSel.value = tg;
+
+        btn.replaceWith(chSel);
+        chSel.focus();
+
+        const restore = () => renderControls(api.getState());
+        const commit = () => {
+          if (chSel.value === '__custom__') {
+            const customTg = prompt('Enter TG number:', tg);
+            if (!customTg) return restore();
+            const cleanDigits = customTg.replace(/\D+/g, '');
+            const customLabel = prompt('Button label:', `TG ${cleanDigits}`);
+            api.updateChannel(idx, cleanDigits, customLabel || `TG ${cleanDigits}`);
+          } else {
+            const opt = chSel.options[chSel.selectedIndex];
+            api.updateChannel(idx, chSel.value, opt ? opt.getAttribute('data-label') : `TG ${chSel.value}`);
+          }
+        };
+
+        chSel.addEventListener('change', commit);
+        chSel.addEventListener('blur', restore);
+        chSel.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape') restore();
+        });
       });
     });
 
@@ -636,6 +657,43 @@
     }
   }
 
+  // Double-click editable Maidenhead grid (delegated so re-renders never break it)
+  $('tmHomeMeta').addEventListener('dblclick', (e) => {
+    const gridEl = e.target.closest('#tmHomeGrid');
+    if (!gridEl || gridEl.tagName !== 'SPAN') return;
+    e.stopPropagation();
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'tm-grid-input';
+    input.value = state.homeGrid;
+    input.maxLength = 6;
+    gridEl.replaceWith(input);
+    input.focus();
+    input.select();
+
+    let done = false;
+    const finish = (commit) => {
+      if (done) return;
+      done = true;
+      const next = input.value.trim().toUpperCase();
+      const restored = document.createElement('span');
+      restored.id = 'tmHomeGrid';
+      restored.className = 'tm-grid-badge';
+      restored.title = 'Double-click to edit Maidenhead grid';
+      restored.textContent = state.homeGrid;
+      input.replaceWith(restored);
+      if (commit && next) api.setHomeGrid(next);
+      renderControls(api.getState());
+    };
+
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') finish(true);
+      if (ev.key === 'Escape') finish(false);
+    });
+    input.addEventListener('blur', () => finish(true));
+  });
+
   // Popover & Listen controls
   $('tmSecToggleBtn').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -693,11 +751,12 @@
     return { lat: Math.atan2(k1*z1+k2*z2, Math.hypot(k1*x1+k2*x2, k1*y1+k2*y2))*deg, lon: Math.atan2(k1*y1+k2*y2, k1*x1+k2*x2)*deg };
   }
 
-function draw(now) {
+  function draw(now) {
     const w = window.innerWidth, h = window.innerHeight;
     const targetZoom = state.isTx && state.active ? 2.0 : 1.0;
     zoom += (targetZoom - zoom) * 0.06;
 
+    // Always center directly on the talker (no midpoint with homeCoord)
     const target = state.active ? state.active.coord : state.homeCoord;
     const focus = {
       lon: target.lon,
