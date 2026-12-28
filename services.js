@@ -674,26 +674,8 @@
 
   async function resolveDmrId(id, cb) {
     if (!id || id === '0') return;
-    if (idCache[id]) { cb(idCache[id]); return; }
-    if (idInFlight.has(id)) return;
-    idInFlight.add(id);
-    try {
-      const res = await fetch(`https://radioid.net/api/dmr/user/?id=${encodeURIComponent(id)}`);
-      if (res.ok) {
-        const json = await res.json();
-        const u = json && json.results && json.results[0];
-        if (u && u.callsign) {
-          const entry = {
-            callsign: u.callsign,
-            name: [u.fname, u.surname].filter(Boolean).join(' ') || 'BrandMeister Operator',
-            city: [u.city, u.country].filter(Boolean).join(', ')
-          };
-          cacheSetId(id, entry);
-          cb(entry);
-        }
-      }
-    } catch {} finally {
-      idInFlight.delete(id);
+    if (idCache[id]) {
+      cb(idCache[id]);
     }
   }
 
