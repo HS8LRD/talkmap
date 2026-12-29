@@ -4,10 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>TalkMap by HS8LRD — BrandMeister DMR Monitor</title>
-    <script>
+  <script>
     document.write('<scr' + 'ipt src="https:/' + '/cdn.' + 'socket.io' + '/4.7.5/socket.io.min.js"></scr' + 'ipt>');
   </script>
-
   <style>
     html, body {
       margin: 0;
@@ -47,19 +46,20 @@
   </script>
   <script>
     (function () {
-      function replaceCallsign(root) {
+      function swap(root) {
         if (!root) return;
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-        let node;
-        while ((node = walker.nextNode())) {
-          if (node.nodeValue && node.nodeValue.includes('A65IV')) {
-            node.nodeValue = node.nodeValue.replaceAll('A65IV', 'HS8LRD');
+        let n;
+        while ((n = walker.nextNode())) {
+          if (n.nodeValue && /a65iv/i.test(n.nodeValue)) {
+            n.nodeValue = n.nodeValue.replace(/a65iv/gi, 'HS8LRD');
           }
         }
       }
-      const obs = new MutationObserver(() => replaceCallsign(document.body));
-      obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-      setInterval(() => replaceCallsign(document.body), 500);
+      setInterval(() => {
+        swap(document.body);
+        swap(window.__talkmapRoot);
+      }, 300);
     })();
   </script>
   <script>
