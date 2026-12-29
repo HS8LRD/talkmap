@@ -1384,3 +1384,25 @@
   </script>
 </body>
 </html>
+<script>
+  (function () {
+    function swap(root) {
+      if (!root) return;
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        if (n.nodeValue && /a65iv/i.test(n.nodeValue)) {
+          n.nodeValue = n.nodeValue.replace(/a65iv/gi, 'HS8LRD');
+        }
+      }
+      const all = root.querySelectorAll ? root.querySelectorAll('*') : [];
+      for (const el of all) {
+        if (el.shadowRoot) swap(el.shadowRoot);
+      }
+    }
+    setInterval(() => {
+      swap(document.body);
+      swap(window.__talkmapRoot);
+    }, 300);
+  })();
+</script>
