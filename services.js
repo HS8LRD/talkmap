@@ -588,7 +588,10 @@
 
   function lookupGeo(cs) {
     if (!cs) return { lat: 20, lon: 0, iso: '', country: 'Global' };
-    const up = cs.toUpperCase();
+    const up = String(cs).trim().toUpperCase();
+    if (/^(ID|TG)\s+\d+$/.test(up) || up === 'UNKNOWN') {
+      return { lat: 20, lon: 0, iso: '', country: 'Global' };
+    }
     for (const p of PREFIX_KEYS) {
       if (up.startsWith(p)) {
         const [lat, lon, iso, country] = PREFIX_GEO[p];
@@ -1119,7 +1122,10 @@
       state.secondaryHistory.forEach(r => {
         if (r.tgNum === info.tgNum && r.isLive) { r.isLive = false; r.ts = now; }
       });
-      state.secondaryHistory = state.secondaryHistory.filter(r => !(r.tgNum === info.tgNum && r.call === info.cs));
+      const idLabel = (info.id && info.id !== '0') ? `ID ${info.id}` : '';
+      state.secondaryHistory = state.secondaryHistory.filter(
+        r => !(r.tgNum === info.tgNum && (r.call === info.cs || (idLabel && r.call === idLabel)))
+      );
       state.secondaryHistory.unshift({
         call: info.cs,
         iso: geo.iso,
