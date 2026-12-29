@@ -99,6 +99,32 @@
     if (slotTopbar) {
       slotTopbar.innerHTML = `
         <style>
+          .tm-topbar {
+           display: grid;
+           grid-template-columns: 1fr auto 1fr;
+           align-items: center;
+           gap: 10px;
+         }
+         .tm-top-left { justify-self: start; }
+         .tm-top-center {
+           justify-self: center;
+           display: inline-flex;
+           align-items: center;
+           font-family: var(--tm-mono);
+           font-size: 0.9rem;
+           font-weight: 700;
+           letter-spacing: 0.06em;
+           color: var(--tm-accent);
+           white-space: nowrap;
+         }
+         .tm-top-right { justify-self: end; }
+         
+         @media (max-width: 600px) {
+           .tm-top-center {
+             font-size: 0.8rem;
+             letter-spacing: 0.04em;
+           }
+         }
           .tm-cfg-backdrop {
             display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);
             z-index: 9998; align-items: center; justify-content: center; padding: 16px;
@@ -211,22 +237,23 @@
         </style>
         <div class="tm-topbar-wrap">
           <header class="tm-topbar" data-ref="topbar">
-            <div class="tm-top-left">
-              <div class="tm-brand" style="border-right:none;padding-right:0;">
-                <span>((<span class="tm-brand-accent">•</span>))</span>
-                <span>TalkMap</span><span class="tm-brand-accent">by A65IV</span>
-              </div>
-            </div>
-            <div class="tm-top-right">
-              <button class="tm-btn" data-ref="listenBtn" type="button" title="Open Hoseline audio">🔊</button>
-              <select class="tm-select" data-ref="themeSelect" title="Color scheme"></select>
-              <div class="tm-home-meta" data-ref="homeMeta">
-                <span data-ref="clock">--:--:--</span>
-                <span class="tm-conn-dot" data-ref="connDot"></span>
-              </div>
-              <button class="tm-btn" data-ref="cfgBtn" type="button" title="Configuration">⚙️</button>
-            </div>
-          </header>
+           <div class="tm-top-left">
+             <div class="tm-brand" style="border-right:none;padding-right:0;">
+               <span>((<span class="tm-brand-accent">•</span>))</span>
+               <span>TalkMap</span><span class="tm-brand-accent">by A65IV</span>
+             </div>
+           </div>
+           <div class="tm-top-center" data-ref="myCallsignBadge">—</div>
+           <div class="tm-top-right">
+             <button class="tm-btn" data-ref="listenBtn" type="button" title="Open Hoseline audio">🔊</button>
+             <select class="tm-select" data-ref="themeSelect" title="Color scheme"></select>
+             <div class="tm-home-meta" data-ref="homeMeta">
+               <span data-ref="clock">--:--:--</span>
+               <span class="tm-conn-dot" data-ref="connDot"></span>
+             </div>
+             <button class="tm-btn" data-ref="cfgBtn" type="button" title="Configuration">⚙️</button>
+           </div>
+         </header>
 
           <div class="tm-cfg-backdrop" data-ref="cfgBackdrop">
             <div class="tm-cfg-modal" role="dialog" aria-modal="true" aria-label="Configuration">
