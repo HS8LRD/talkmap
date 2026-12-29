@@ -748,26 +748,43 @@
         syncSessionBtn();
       });
 
-      // Exact 4-tier sort order:
-      // 1. Priority (waiting) — oldest priorityAt first
-      // 2. Priority (NO COPY) — next to call before normal stations
-      // 3. Normal (waiting, FIFO) — oldest queueAt first
-      // 4. Normal (NO COPY) — pinned at very bottom
+      // Sort order:
+      // 1. Active #1 priority waiting (keeps the next station on deck at #1)
+      // 2. Priority + NO COPY (slot #2, #3... ordered by noCopyAt)
+      // 3. Remaining Priority waiting (oldest priorityAt first)
+      // 4. Normal waiting (FIFO by queueAt)
+      // 5. Normal + NO COPY (pinned at very bottom)
       function sortQueue(list) {
-        return list.slice().sort((a, b) => {
-          const rank = (x) => {
-            if (x.isPriority && !x.noCopy) return 0;
-            if (x.isPriority && x.noCopy) return 1;
-            if (!x.isPriority && !x.noCopy) return 2;
-            return 3;
-          };
-          const ra = rank(a), rb = rank(b);
-          if (ra !== rb) return ra - rb;
-          if (ra === 0) return (a.priorityAt || 0) - (b.priorityAt || 0);
-          if (ra === 1) return (a.noCopyAt || 0) - (b.noCopyAt || 0);
-          if (ra === 2) return (a.queueAt || 0) - (b.queueAt || 0);
-          return (a.noCopyAt || 0) - (b.noCopyAt || 0);
-        });
+        const prioWaiting = list
+          .filter(x => x.isPriority && !x.noCopy)
+          .sort((a, b) => (a.priorityAt || 0) - (b.priorityAt || 0));
+
+        const prioNoCopy = list
+          .filter(x => x.isPriority && x.noCopy)
+          .sort((a, b) => (a.noCopyAt || 0) - (b.noCopyAt || 0));
+
+        const normWaiting = list
+          .filter(x => !x.isPriority && !x.noCopy)
+          .sort((a, b) => (a.queueAt || 0) - (b.queueAt || 0));
+
+        const normNoCopy = list
+          .filter(x => !x.isPriority && x.noCopy)
+          .sort((a, b) => (a.noCopyAt || 0) - (b.noCopyAt || 0));
+
+        const out = [];
+        if (prioWaiting.length) {
+          out.push(prioWaiting[0], ...prioNoCopy, ...prioWaiting.slice(1));
+        } else if (normWaiting.length) {
+          out.push(normWaiting[0], ...prioNoCopy, ...normWaiting.slice(1));
+        } else {
+          out.push(...prioNoCopy);
+        }
+
+        if (prioWaiting.length) {
+          out.push(...normWaiting);
+        }
+        out.push(...normNoCopy);
+        return out;
       }
 
       // Live BrandMeister feed + live talker highlight
