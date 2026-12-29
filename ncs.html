@@ -57,6 +57,12 @@
     }
     .ncs-brand {
       display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+    }
+    .ncs-brand-top {
+      display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
@@ -216,31 +222,13 @@
     .ncs-grid {
       flex: 1;
       display: grid;
-      grid-template-columns: 1.35fr auto 1fr;
-      gap: 0;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 12px;
       padding: 12px;
       align-items: start;
     }
     .ncs-grid.swapped {
-      grid-template-columns: 1fr auto 1.35fr;
-    }
-    .ncs-swap-col {
-      display: flex;
-      align-items: flex-start;
-      justify-content: center;
-      padding: 6px 8px;
-    }
-    .ncs-swap-btn {
-      width: 30px;
-      height: 30px;
-      border-radius: 50%;
-      padding: 0;
-      font-size: 14px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--ncs-accent);
-      background: var(--ncs-panel);
+      grid-template-columns: 1fr 1.35fr;
     }
 
     .ncs-panel {
@@ -286,7 +274,6 @@
     .ncs-list {
       display: flex;
       flex-direction: column;
-      divide-y: 1px solid var(--ncs-border);
     }
     .ncs-empty {
       padding: 28px 16px;
@@ -294,7 +281,7 @@
       color: var(--ncs-muted);
     }
 
-    /* Queue Rows */
+    /* Queue & Confirmed Rows */
     .q-row {
       display: flex;
       align-items: center;
@@ -322,6 +309,13 @@
     }
     .q-row.top-active.prio { border-left-color: var(--ncs-amber); background: #262013; }
     .q-row.top-active.nocopy { border-left-color: var(--ncs-red); background: #2a161a; }
+
+    /* Live talking highlight (zero animation) */
+    .q-row.is-talking {
+      background: #0f2f2b !important;
+      border-left: 3px solid var(--ncs-green) !important;
+      box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.45);
+    }
 
     .pos-num {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -459,13 +453,14 @@
         grid-template-columns: 1fr;
         text-align: center;
       }
-      .ncs-brand, .ncs-right-bar { justify-content: center; }
+      .ncs-brand { align-items: center; }
+      .ncs-brand-top, .ncs-right-bar { justify-content: center; }
+      #btnSwap { display: none; }
       .ncs-tabs { display: flex; }
       .ncs-grid, .ncs-grid.swapped {
         grid-template-columns: 1fr;
         padding-top: 0;
       }
-      .ncs-swap-col { display: none; }
       .ncs-panel { display: none; border-radius: 0 0 8px 8px; }
       .ncs-panel.mobile-show { display: flex; }
       .top-sub { padding-left: 0; flex-wrap: wrap; }
@@ -477,9 +472,12 @@
     <!-- Top Header -->
     <header class="ncs-topbar">
       <div class="ncs-brand">
-        <strong>TalkMap</strong>
-        <span class="ncs-badge">NCS Mode</span>
-        <span class="ncs-net-meta" id="netMetaLabel">TG 91</span>
+        <div class="ncs-brand-top">
+          <strong>TalkMap</strong>
+          <span class="ncs-badge">NCS Mode</span>
+          <span class="ncs-net-meta" id="netMetaLabel">TG 91</span>
+        </div>
+        <button class="btn-sm" id="btnSwap" title="Swap Check-ins & Confirmed Panels">⇄ Swap Panels</button>
       </div>
 
       <div class="ncs-center-call" id="ncsCallBadge">A65IV • NET CONTROL</div>
@@ -534,11 +532,6 @@
         </div>
         <div class="ncs-list" id="queueList"></div>
       </section>
-
-      <!-- Swap Button -->
-      <div class="ncs-swap-col">
-        <button class="ncs-swap-btn" id="btnSwap" title="Swap Check-ins & Confirmed Panels">⇄</button>
-      </div>
 
       <!-- Confirmed Panel -->
       <section class="ncs-panel" id="panelConfirmed">
@@ -653,14 +646,13 @@
       const store = svc.createStore(svc.DEFAULT_CONFIG);
       const baseSnap = store.getSnapshot();
 
-      // Load/init NCS state
       const defaultNcs = {
         netName: 'Net Session',
         running: false,
         startedAt: null,
         swapped: false,
-        queue: [],     // { call, name, iso, dmrId, txCount, lastHeard, lastDur, queueAt, isPriority, priorityAt, noCopy, noCopyAt, note }
-        confirmed: []  // { call, name, iso, dmrId, txCount, rekeyCount, confirmedAt, lastDur, rst, comments }
+        queue: [],
+        confirmed: []
       };
 
       let ncs = { ...defaultNcs };
@@ -717,12 +709,10 @@
 
       // UTC clock & session timer
       function fmtUtcTime(ts) {
-        const d = new Date(ts);
-        return d.toISOString().slice(11, 19);
+        return new Date(ts).toISOString().slice(11, 19);
       }
       function fmtUtcDate(ts) {
-        const d = new Date(ts);
-        return d.toISOString().slice(0, 10);
+        return new Date(ts).toISOString().slice(0, 10);
       }
       function fmtElapsed(ms) {
         const total = Math.max(0, Math.floor(ms / 1000));
@@ -758,10 +748,10 @@
         syncSessionBtn();
       });
 
-      // Exact sort order:
+      // Exact 4-tier sort order:
       // 1. Priority (waiting) — oldest priorityAt first
       // 2. Priority (NO COPY) — next to call before normal stations
-      // 3. Normal (waiting, FIFO) — oldest queueAt first (re-key updates queueAt to now)
+      // 3. Normal (waiting, FIFO) — oldest queueAt first
       // 4. Normal (NO COPY) — pinned at very bottom
       function sortQueue(list) {
         return list.slice().sort((a, b) => {
@@ -780,44 +770,60 @@
         });
       }
 
-      // Ingest live BrandMeister call from store subscription
+      // Live BrandMeister feed + live talker highlight
+      let liveCall = '';
       let lastLiveKey = '';
       store.subscribe((s) => {
         const dot = document.getElementById('connDot');
         dot.className = 'ncs-dot' + (s.connState === 'live' ? '' : s.connState === 'err' ? ' err' : ' warn');
 
-        if (!s.primaryHistory || !s.primaryHistory.length) return;
-        const latest = s.primaryHistory[0];
-        if (!latest || !latest.call) return;
+        const activeLatest = (s.primaryHistory && s.primaryHistory.length) ? s.primaryHistory[0] : null;
+        const nextLiveCall = (s.isTx && activeLatest && activeLatest.isLive && activeLatest.call)
+          ? activeLatest.call.toUpperCase()
+          : '';
+        const liveChanged = nextLiveCall !== liveCall;
+        liveCall = nextLiveCall;
 
+        if (!activeLatest || !activeLatest.call) {
+          if (liveChanged) render();
+          return;
+        }
+
+        const latest = activeLatest;
         const key = `${latest.call}|${latest.ts}|${latest.isLive ? 'L' : latest.dur}`;
-        if (key === lastLiveKey) return;
+        if (key === lastLiveKey) {
+          if (liveChanged) render();
+          return;
+        }
         lastLiveKey = key;
 
         const call = latest.call.toUpperCase();
         const durSec = parseInt(String(latest.dur || '0').replace(/\D+/g, ''), 10) || 0;
         const now = latest.ts || Date.now();
 
-        // Rule 3: Already confirmed -> keep in Confirmed, increment rekeyCount
+        // Already confirmed -> stay in Confirmed, increment rekeyCount
         const confHit = ncs.confirmed.find(x => x.call === call);
         if (confHit) {
           if (latest.isLive) {
             confHit.rekeyCount = (confHit.rekeyCount || 0) + 1;
             if (durSec > 0) confHit.lastDur = durSec;
             saveNcs();
-            render();
           }
+          render();
           return;
         }
 
-        // Rule 2: Already in queue -> re-key pushes down queue (resets queueAt)
+        // Already in queue -> re-key pushes down queue UNLESS currently #1
         const qHit = ncs.queue.find(x => x.call === call);
         if (qHit) {
+          const isTop = ncs.queue.length > 0 && ncs.queue[0].call === call;
           if (latest.isLive) {
             qHit.txCount = (qHit.txCount || 1) + 1;
             qHit.lastHeard = now;
-            qHit.queueAt = now;
-            qHit.noCopy = false;
+            if (!isTop) {
+              qHit.queueAt = now;
+              qHit.noCopy = false;
+            }
           }
           if (durSec > 0) qHit.lastDur = durSec;
           if (!qHit.name && latest.name) qHit.name = latest.name;
@@ -862,9 +868,10 @@
 
         const existing = ncs.queue.find(x => x.call === call);
         if (existing) {
+          const isTop = ncs.queue.length > 0 && ncs.queue[0].call === call;
           existing.txCount += 1;
           existing.lastHeard = now;
-          existing.queueAt = now;
+          if (!isTop) existing.queueAt = now;
           if (name) existing.name = name;
           if (note) existing.note = note;
           if (isPrio && !existing.isPriority) {
@@ -893,7 +900,6 @@
         render();
       });
 
-      // Render lists
       function flagHtml(iso) {
         if (!iso) return `<span class="flag-img" style="display:inline-block;"></span>`;
         return `<img class="flag-img" src="https://flagcdn.com/w40/${iso.toLowerCase()}.png" alt="${iso}" />`;
@@ -915,20 +921,17 @@
         document.getElementById('tabQueueCnt').textContent = ncs.queue.length;
         document.getElementById('tabConfCnt').textContent = ncs.confirmed.length;
 
-        // Swap panels
+        // Swap panels (2-column grid)
         const grid = document.getElementById('ncsGrid');
         const pQ = document.getElementById('panelQueue');
         const pC = document.getElementById('panelConfirmed');
-        const swapCol = grid.querySelector('.ncs-swap-col');
         if (ncs.swapped) {
           grid.classList.add('swapped');
           grid.appendChild(pC);
-          grid.appendChild(swapCol);
           grid.appendChild(pQ);
         } else {
           grid.classList.remove('swapped');
           grid.appendChild(pQ);
-          grid.appendChild(swapCol);
           grid.appendChild(pC);
         }
 
@@ -939,12 +942,15 @@
         } else {
           qList.innerHTML = ncs.queue.map((item, idx) => {
             const isTop = idx === 0;
+            const isTalking = liveCall === item.call;
             const cls = [
               'q-row',
               isTop ? 'top-active' : '',
               item.isPriority ? 'prio' : '',
-              item.noCopy ? 'nocopy' : ''
+              item.noCopy ? 'nocopy' : '',
+              isTalking ? 'is-talking' : ''
             ].filter(Boolean).join(' ');
+            const livePill = isTalking ? `<span class="ncs-pill green">LIVE</span>` : '';
             const badge = item.noCopy
               ? `<span class="ncs-pill red">NO COPY</span>`
               : item.isPriority
@@ -971,6 +977,7 @@
                 ${flagHtml(item.iso)}
                 <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${item.call}</a>
                 <span class="row-name">${item.name || ''}</span>
+                ${livePill}
                 ${badge}
                 <span class="row-meta">TX:${item.txCount}</span>
                 <span class="row-meta">${fmtUtcTime(item.lastHeard)}</span>
@@ -987,16 +994,19 @@
           cList.innerHTML = `<div class="ncs-empty">No confirmed stations logged yet.</div>`;
         } else {
           cList.innerHTML = ncs.confirmed.map((item, idx) => {
+            const isTalking = liveCall === item.call;
+            const livePill = isTalking ? `<span class="ncs-pill green">LIVE</span>` : '';
             const rk = item.rekeyCount || 0;
             const rkBadge = rk > 0
               ? `<span class="ncs-pill ${rk >= 3 ? 'red' : rk >= 2 ? 'amber' : ''}">↺${rk}</span>`
               : '';
             return `
-              <div class="q-row">
+              <div class="q-row ${isTalking ? 'is-talking' : ''}">
                 <span class="pos-num">${idx + 1}</span>
                 ${flagHtml(item.iso)}
                 <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${item.call}</a>
                 <span class="row-name">${item.name || ''}</span>
+                ${livePill}
                 <span class="row-meta">${fmtUtcTime(item.confirmedAt)}</span>
                 <span class="row-meta">${item.lastDur || 0}s</span>
                 <span class="row-meta">RST:${item.rst || '59'}</span>
