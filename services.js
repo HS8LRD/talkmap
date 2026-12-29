@@ -995,8 +995,21 @@
     }
 
     function enrichActiveLocationAndWeather(cs, tgNum) {
+      const prefixGeo = lookupGeo(cs);
+      const bigCountries = new Set(['us', 'ca', 'ru', 'au', 'br', 'cn', 'id']);
+      const maxKm = bigCountries.has(prefixGeo.iso) ? 6500 : 2500;
+
       resolveCallsignGeo(cs, (exact) => {
         if (!state.active || state.active.cs !== cs || state.active.tgNum !== tgNum) return;
+
+        // Guard against bad/stale HamDB coordinates (e.g. YU4VD returning Brazil)
+        if (prefixGeo.iso) {
+          const check = haversine(prefixGeo, { lat: exact.lat, lon: exact.lon });
+          if (check.km > maxKm) {
+            return; // keep prefixGeo coordinates and trigger weather/tz for prefixGeo
+          }
+        }
+
         const { km, brg } = haversine(state.homeCoord, { lat: exact.lat, lon: exact.lon });
         state.active.coord = { lat: exact.lat, lon: exact.lon };
         if (exact.city) {
@@ -1179,11 +1192,6 @@
         if (isPrimary) endPrimaryCall(cs, id, tgNum, dur);
         if (isSecondary && cs) handleSecondaryEvent({ cs, tgNum }, true);
         return;
-      }
-
-      if ((!cs || cs.toUpperCase() === 'UNKNOWN') && id && idCache[id]) {
-        cs = idCache[id].callsign;
-        if (!name) name = idCache[id].name;
       }
 
       if ((!cs || cs.toUpperCase() === 'UNKNOWN') && isSecondary) {
