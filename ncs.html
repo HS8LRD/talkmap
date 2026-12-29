@@ -1,0 +1,1220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>TalkMap NCS Mode</title>
+  <link rel="stylesheet" href="themes.css?v=v2" />
+  <style>
+    :root {
+      --ncs-bg: #0b1117;
+      --ncs-panel: #111923;
+      --ncs-row: #16202c;
+      --ncs-row-active: #162636;
+      --ncs-border: #243242;
+      --ncs-text: #e6edf3;
+      --ncs-muted: #8b9bb0;
+      --ncs-accent: #38bdf8;
+      --ncs-amber: #f59e0b;
+      --ncs-green: #10b981;
+      --ncs-red: #ef4444;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg, var(--ncs-bg));
+      color: var(--text, var(--ncs-text));
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      height: 100%;
+    }
+
+    /* Disable all animations/transitions per NCS spec */
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+    }
+
+    .ncs-app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+
+    /* Top Bar (3-column grid centering NCS callsign) */
+    .ncs-topbar {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      background: var(--panel, var(--ncs-panel));
+      border-bottom: 1px solid var(--border, var(--ncs-border));
+    }
+    .ncs-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .ncs-brand strong { font-size: 15px; letter-spacing: 0.2px; }
+    .ncs-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #1e2d3d;
+      color: var(--ncs-accent);
+      border: 1px solid var(--ncs-border);
+      text-transform: uppercase;
+    }
+    .ncs-net-meta {
+      color: var(--ncs-muted);
+      font-size: 12px;
+    }
+    .ncs-center-call {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ncs-accent);
+      background: #0d1c2b;
+      border: 1px solid #1e4b6e;
+      padding: 5px 14px;
+      border-radius: 6px;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .ncs-right-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .ncs-wx {
+      font-size: 12px;
+      color: var(--ncs-text);
+      background: #0d151e;
+      border: 1px solid var(--ncs-border);
+      padding: 4px 8px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+    .ncs-clock-box {
+      text-align: right;
+      line-height: 1.25;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .ncs-utc { font-size: 13px; font-weight: 700; }
+    .ncs-elapsed { font-size: 11px; color: var(--ncs-muted); }
+    .ncs-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ncs-green);
+      margin-right: 4px;
+    }
+    .ncs-dot.err { background: var(--ncs-red); }
+    .ncs-dot.warn { background: var(--ncs-amber); }
+
+    /* Buttons */
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--ncs-text);
+      background: #0d151e;
+      border: 1px solid var(--ncs-border);
+      border-radius: 5px;
+      padding: 5px 10px;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { border-color: var(--ncs-accent); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-green { background: #0f3d2e; border-color: #10b981; color: #a7f3d0; }
+    .btn-red { background: #3f1515; border-color: #ef4444; color: #fecaca; }
+    .btn-amber { background: #3b2a0d; border-color: #f59e0b; color: #fde68a; }
+    .btn-cyan { background: #0c3147; border-color: #38bdf8; color: #bae6fd; }
+    .btn-sm { padding: 3px 8px; font-size: 11px; }
+
+    /* Summary + Manual Entry Bar */
+    .ncs-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: #0e1620;
+      border-bottom: 1px solid var(--ncs-border);
+    }
+    .ncs-counters {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .ncs-stat {
+      font-size: 12px;
+      color: var(--ncs-muted);
+    }
+    .ncs-stat b {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--ncs-text);
+      margin-right: 3px;
+    }
+    .ncs-stat.prio b { color: var(--ncs-amber); }
+    .ncs-stat.nocopy b { color: var(--ncs-red); }
+    .ncs-stat.conf b { color: var(--ncs-green); }
+
+    .ncs-manual {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ncs-manual input[type="text"] { width: 120px; }
+    .ncs-manual input.note-in { width: 190px; }
+    .ncs-check-lbl {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--ncs-muted);
+      cursor: pointer;
+    }
+
+    /* Mobile Tabs */
+    .ncs-tabs {
+      display: none;
+      gap: 6px;
+      padding: 8px 12px 0;
+      background: var(--ncs-bg);
+    }
+    .ncs-tab {
+      flex: 1;
+      text-align: center;
+      padding: 8px;
+      background: var(--ncs-panel);
+      border: 1px solid var(--ncs-border);
+      border-radius: 6px 6px 0 0;
+      color: var(--ncs-muted);
+    }
+    .ncs-tab.active {
+      color: var(--ncs-text);
+      border-color: var(--ncs-accent);
+      background: #132231;
+    }
+
+    /* Two-column Workspace */
+    .ncs-grid {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.35fr auto 1fr;
+      gap: 0;
+      padding: 12px;
+      align-items: start;
+    }
+    .ncs-grid.swapped {
+      grid-template-columns: 1fr auto 1.35fr;
+    }
+    .ncs-swap-col {
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 6px 8px;
+    }
+    .ncs-swap-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      padding: 0;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ncs-accent);
+      background: var(--ncs-panel);
+    }
+
+    .ncs-panel {
+      background: var(--ncs-panel);
+      border: 1px solid var(--ncs-border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 60vh;
+    }
+    .ncs-panel-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 12px;
+      background: #0e1620;
+      border-bottom: 1px solid var(--ncs-border);
+    }
+    .ncs-panel-title {
+      font-weight: 700;
+      font-size: 12px;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ncs-pill {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #1a2838;
+      color: var(--ncs-accent);
+    }
+    .ncs-pill.green { background: #0f3d2e; color: #6ee7b7; }
+    .ncs-pill.amber { background: #3b2a0d; color: #fcd34d; }
+    .ncs-pill.red { background: #3f1515; color: #fca5a5; }
+    .ncs-panel-actions { display: flex; gap: 6px; align-items: center; }
+
+    .ncs-list {
+      display: flex;
+      flex-direction: column;
+      divide-y: 1px solid var(--ncs-border);
+    }
+    .ncs-empty {
+      padding: 28px 16px;
+      text-align: center;
+      color: var(--ncs-muted);
+    }
+
+    /* Queue Rows */
+    .q-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-bottom: 1px solid var(--ncs-border);
+      background: var(--ncs-row);
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .q-row.prio {
+      background: #1f1b12;
+      border-left: 3px solid var(--ncs-amber);
+    }
+    .q-row.nocopy {
+      background: #211417;
+      border-left: 3px solid var(--ncs-red);
+    }
+    .q-row.top-active {
+      flex-wrap: wrap;
+      white-space: normal;
+      padding: 10px 12px;
+      background: var(--ncs-row-active);
+      border-left: 3px solid var(--ncs-accent);
+    }
+    .q-row.top-active.prio { border-left-color: var(--ncs-amber); background: #262013; }
+    .q-row.top-active.nocopy { border-left-color: var(--ncs-red); background: #2a161a; }
+
+    .pos-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--ncs-muted);
+      width: 22px;
+      text-align: right;
+      flex-shrink: 0;
+      font-size: 11px;
+    }
+    .star-btn {
+      background: transparent;
+      border: none;
+      padding: 0 2px;
+      font-size: 15px;
+      line-height: 1;
+      color: #4b5c70;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .star-btn.on { color: var(--ncs-amber); }
+
+    .flag-img {
+      width: 18px;
+      height: 12px;
+      object-fit: cover;
+      border-radius: 2px;
+      flex-shrink: 0;
+      background: #1d2936;
+    }
+    .call-link {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-weight: 700;
+      color: var(--ncs-text);
+      text-decoration: none;
+      flex-shrink: 0;
+    }
+    .call-link:hover { color: var(--ncs-accent); text-decoration: underline; }
+    .row-name {
+      color: var(--ncs-text);
+      max-width: 110px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex-shrink: 0;
+    }
+    .row-meta {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      color: var(--ncs-muted);
+      flex-shrink: 0;
+    }
+    .row-note {
+      color: var(--ncs-muted);
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+      min-width: 0;
+    }
+    .top-sub {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 6px;
+      padding-left: 48px;
+    }
+    .top-note { color: var(--ncs-muted); font-size: 12px; flex: 1; }
+    .top-btns { display: flex; gap: 6px; flex-shrink: 0; }
+
+    /* Modal */
+    .ncs-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 9, 14, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      padding: 16px;
+    }
+    .ncs-backdrop.open { display: flex; }
+    .ncs-modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--ncs-panel);
+      border: 1px solid var(--ncs-border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .ncs-modal-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: #0e1620;
+      border-bottom: 1px solid var(--ncs-border);
+      font-weight: 700;
+    }
+    .ncs-modal-body {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ncs-kv {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 6px;
+      font-size: 12px;
+    }
+    .ncs-kv span:first-child { color: var(--ncs-muted); }
+    .ncs-modal-ftr {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 10px 14px;
+      background: #0e1620;
+      border-top: 1px solid var(--ncs-border);
+    }
+
+    .ncs-footer {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 14px;
+      font-size: 11px;
+      color: var(--ncs-muted);
+      border-top: 1px solid var(--ncs-border);
+      background: #0e1620;
+    }
+
+    /* Mobile responsive tabs */
+    @media (max-width: 900px) {
+      .ncs-topbar {
+        grid-template-columns: 1fr;
+        text-align: center;
+      }
+      .ncs-brand, .ncs-right-bar { justify-content: center; }
+      .ncs-tabs { display: flex; }
+      .ncs-grid, .ncs-grid.swapped {
+        grid-template-columns: 1fr;
+        padding-top: 0;
+      }
+      .ncs-swap-col { display: none; }
+      .ncs-panel { display: none; border-radius: 0 0 8px 8px; }
+      .ncs-panel.mobile-show { display: flex; }
+      .top-sub { padding-left: 0; flex-wrap: wrap; }
+    }
+  </style>
+</head>
+<body data-theme="dark">
+  <div class="ncs-app">
+    <!-- Top Header -->
+    <header class="ncs-topbar">
+      <div class="ncs-brand">
+        <strong>TalkMap</strong>
+        <span class="ncs-badge">NCS Mode</span>
+        <span class="ncs-net-meta" id="netMetaLabel">TG 91</span>
+      </div>
+
+      <div class="ncs-center-call" id="ncsCallBadge">A65IV • NET CONTROL</div>
+
+      <div class="ncs-right-bar">
+        <div class="ncs-wx" id="localWx">🌡️ --°C</div>
+        <div class="ncs-clock-box">
+          <div class="ncs-utc"><span class="ncs-dot warn" id="connDot"></span><span id="utcClock">--:--:-- UTC</span></div>
+          <div class="ncs-elapsed">Session: <span id="sessionTimer">00:00:00</span></div>
+        </div>
+        <button class="btn-red btn-sm" id="btnToggleSession">Start Net</button>
+      </div>
+    </header>
+
+    <!-- Summary & Manual Entry Bar -->
+    <div class="ncs-toolbar">
+      <div class="ncs-counters">
+        <span class="ncs-stat"><b id="cntQueue">0</b>In Queue</span>
+        <span class="ncs-stat prio"><b id="cntPrio">0</b>Priority</span>
+        <span class="ncs-stat nocopy"><b id="cntNoCopy">0</b>No Copy</span>
+        <span class="ncs-stat conf"><b id="cntConf">0</b>Confirmed</span>
+        <select id="tgSelect" title="Active Talkgroup"></select>
+      </div>
+
+      <form class="ncs-manual" id="manualForm">
+        <input type="text" id="manCall" placeholder="+ Callsign / Relay" required />
+        <input type="text" id="manName" placeholder="Name" />
+        <input type="text" id="manNote" class="note-in" placeholder="Notes / Traffic" />
+        <label class="ncs-check-lbl"><input type="checkbox" id="manPrio" /> Priority</label>
+        <button type="submit" class="btn-green btn-sm">+ Check In</button>
+      </form>
+    </div>
+
+    <!-- Mobile Tab Bar -->
+    <div class="ncs-tabs">
+      <button class="ncs-tab active" data-tab="queue">Check-ins (<span id="tabQueueCnt">0</span>)</button>
+      <button class="ncs-tab" data-tab="confirmed">Confirmed (<span id="tabConfCnt">0</span>)</button>
+    </div>
+
+    <!-- Two-column Split Workspace -->
+    <main class="ncs-grid" id="ncsGrid">
+      <!-- Queue Panel -->
+      <section class="ncs-panel mobile-show" id="panelQueue">
+        <div class="ncs-panel-hdr">
+          <div class="ncs-panel-title">
+            <span>Check-ins Queue (FIFO)</span>
+            <span class="ncs-pill" id="pillQueue">0</span>
+          </div>
+          <div class="ncs-panel-actions">
+            <span class="ncs-net-meta">Priority → Priority No Copy → FIFO → No Copy</span>
+          </div>
+        </div>
+        <div class="ncs-list" id="queueList"></div>
+      </section>
+
+      <!-- Swap Button -->
+      <div class="ncs-swap-col">
+        <button class="ncs-swap-btn" id="btnSwap" title="Swap Check-ins & Confirmed Panels">⇄</button>
+      </div>
+
+      <!-- Confirmed Panel -->
+      <section class="ncs-panel" id="panelConfirmed">
+        <div class="ncs-panel-hdr">
+          <div class="ncs-panel-title">
+            <span>Confirmed Log</span>
+            <span class="ncs-pill green" id="pillConf">0</span>
+          </div>
+          <div class="ncs-panel-actions">
+            <button class="btn-green btn-sm" id="btnOpenExport">Export</button>
+            <button class="btn-red btn-sm" id="btnOpenClear">CLEAR</button>
+          </div>
+        </div>
+        <div class="ncs-list" id="confirmedList"></div>
+      </section>
+    </main>
+
+    <footer class="ncs-footer">
+      <span>[★] Toggle Priority &nbsp;•&nbsp; Top row: Log / No copy &nbsp;•&nbsp; Click callsign to open QRZ.com</span>
+      <span>TalkMap NCS Mode v2 • Auto-saved locally</span>
+    </footer>
+  </div>
+
+  <!-- Log Confirmation Modal -->
+  <div class="ncs-backdrop" id="modalLog">
+    <div class="ncs-modal">
+      <div class="ncs-modal-hdr">
+        <span>Log Check-in</span>
+        <button class="btn-sm" id="closeLogModal">✕</button>
+      </div>
+      <div class="ncs-modal-body">
+        <div class="ncs-kv">
+          <span>Callsign</span><strong id="logCall" style="font-family:monospace;">--</strong>
+          <span>Name</span><span id="logName">--</span>
+          <span>Date / Time</span><span id="logTime">--</span>
+          <span>Last Duration</span><span id="logDur">0s</span>
+        </div>
+        <label>
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Signal Report (RST)</span>
+          <select id="logRst" style="width:100%;">
+            <option value="59" selected>59</option>
+            <option value="58">58</option>
+            <option value="57">57</option>
+            <option value="56">56</option>
+            <option value="55">55</option>
+            <option value="54">54</option>
+          </select>
+        </label>
+        <label>
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Comments / Remarks</span>
+          <textarea id="logComments" rows="3" style="width:100%;resize:vertical;"></textarea>
+        </label>
+      </div>
+      <div class="ncs-modal-ftr">
+        <button id="cancelLogModal">Cancel</button>
+        <button class="btn-green" id="confirmLogBtn">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Modal -->
+  <div class="ncs-backdrop" id="modalExport">
+    <div class="ncs-modal">
+      <div class="ncs-modal-hdr">
+        <span>Export Confirmed Log</span>
+        <button class="btn-sm" id="closeExportModal">✕</button>
+      </div>
+      <div class="ncs-modal-body">
+        <label class="ncs-check-lbl"><input type="radio" name="expFmt" value="csv" checked /> CSV (.csv) — Spreadsheets & archives</label>
+        <label class="ncs-check-lbl"><input type="radio" name="expFmt" value="adi" /> ADIF (.adi) — Amateur radio logbooks</label>
+      </div>
+      <div class="ncs-modal-ftr">
+        <button id="cancelExportModal">Cancel</button>
+        <button class="btn-green" id="doExportBtn">Download</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear Confirmation Modal -->
+  <div class="ncs-backdrop" id="modalClear">
+    <div class="ncs-modal">
+      <div class="ncs-modal-hdr">
+        <span>Clear Confirmed Log</span>
+        <button class="btn-sm" id="closeClearModal">✕</button>
+      </div>
+      <div class="ncs-modal-body">
+        <p style="margin:0;color:var(--ncs-muted);">This will permanently remove all entries from the Confirmed Log for the current session. Export first if you need a backup.</p>
+        <label class="ncs-check-lbl" style="margin-top:6px;">
+          <input type="checkbox" id="chkConfirmClear" /> I confirm I want to clear the Confirmed Log
+        </label>
+      </div>
+      <div class="ncs-modal-ftr">
+        <button id="cancelClearModal">Cancel</button>
+        <button class="btn-red" id="doClearBtn" disabled>Clear List</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="services.js?v=v2"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const svc = window.__tmServicesV2;
+      if (!svc) {
+        alert('services.js failed to load.');
+        return;
+      }
+
+      const LS_NCS = 'talkmap_ncs_state_v1';
+      const store = svc.createStore(svc.DEFAULT_CONFIG);
+      const baseSnap = store.getSnapshot();
+
+      // Load/init NCS state
+      const defaultNcs = {
+        netName: 'Net Session',
+        running: false,
+        startedAt: null,
+        swapped: false,
+        queue: [],     // { call, name, iso, dmrId, txCount, lastHeard, lastDur, queueAt, isPriority, priorityAt, noCopy, noCopyAt, note }
+        confirmed: []  // { call, name, iso, dmrId, txCount, rekeyCount, confirmedAt, lastDur, rst, comments }
+      };
+
+      let ncs = { ...defaultNcs };
+      try {
+        const raw = localStorage.getItem(LS_NCS);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            ncs = {
+              ...defaultNcs,
+              ...parsed,
+              queue: Array.isArray(parsed.queue) ? parsed.queue : [],
+              confirmed: Array.isArray(parsed.confirmed) ? parsed.confirmed : []
+            };
+          }
+        }
+      } catch {}
+
+      function saveNcs() {
+        try { localStorage.setItem(LS_NCS, JSON.stringify(ncs)); } catch {}
+      }
+
+      // Apply saved theme & callsign
+      document.body.setAttribute('data-theme', baseSnap.theme || 'dark');
+      const myCall = baseSnap.myCallsign || 'A65IV';
+      document.getElementById('ncsCallBadge').textContent = `${myCall} • NET CONTROL`;
+
+      // Populate TG dropdown
+      const tgSelect = document.getElementById('tgSelect');
+      baseSnap.channels.forEach(ch => {
+        const opt = document.createElement('option');
+        opt.value = ch.tg;
+        opt.textContent = `${ch.label} (${ch.tg})`;
+        if (ch.tg === baseSnap.primaryTg) opt.selected = true;
+        tgSelect.appendChild(opt);
+      });
+      tgSelect.addEventListener('change', () => {
+        store.setPrimaryTg(tgSelect.value);
+        updateHeaderMeta();
+      });
+
+      function updateHeaderMeta() {
+        const s = store.getSnapshot();
+        document.getElementById('netMetaLabel').textContent = `TG ${s.primaryTg || '--'}`;
+      }
+      updateHeaderMeta();
+
+      // Local weather widget next to UTC clock
+      if (baseSnap.homeCoord) {
+        svc.resolveWeather(baseSnap.homeCoord.lat, baseSnap.homeCoord.lon, (wx) => {
+          document.getElementById('localWx').textContent = `${wx.icon} ${wx.tempC}°C • ${wx.windKmh} km/h`;
+        });
+      }
+
+      // UTC clock & session timer
+      function fmtUtcTime(ts) {
+        const d = new Date(ts);
+        return d.toISOString().slice(11, 19);
+      }
+      function fmtUtcDate(ts) {
+        const d = new Date(ts);
+        return d.toISOString().slice(0, 10);
+      }
+      function fmtElapsed(ms) {
+        const total = Math.max(0, Math.floor(ms / 1000));
+        const h = String(Math.floor(total / 3600)).padStart(2, '0');
+        const m = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
+        const s = String(total % 60).padStart(2, '0');
+        return `${h}:${m}:${s}`;
+      }
+
+      setInterval(() => {
+        const now = Date.now();
+        document.getElementById('utcClock').textContent = `${fmtUtcTime(now)} UTC`;
+        if (ncs.running && ncs.startedAt) {
+          document.getElementById('sessionTimer').textContent = fmtElapsed(now - ncs.startedAt);
+        }
+      }, 1000);
+
+      // Session start/end toggle
+      const btnToggleSession = document.getElementById('btnToggleSession');
+      function syncSessionBtn() {
+        btnToggleSession.textContent = ncs.running ? 'End Net' : 'Start Net';
+        btnToggleSession.className = ncs.running ? 'btn-red btn-sm' : 'btn-green btn-sm';
+      }
+      syncSessionBtn();
+      btnToggleSession.addEventListener('click', () => {
+        if (!ncs.running) {
+          ncs.running = true;
+          ncs.startedAt = ncs.startedAt || Date.now();
+        } else {
+          ncs.running = false;
+        }
+        saveNcs();
+        syncSessionBtn();
+      });
+
+      // Exact sort order:
+      // 1. Priority (waiting) — oldest priorityAt first
+      // 2. Priority (NO COPY) — next to call before normal stations
+      // 3. Normal (waiting, FIFO) — oldest queueAt first (re-key updates queueAt to now)
+      // 4. Normal (NO COPY) — pinned at very bottom
+      function sortQueue(list) {
+        return list.slice().sort((a, b) => {
+          const rank = (x) => {
+            if (x.isPriority && !x.noCopy) return 0;
+            if (x.isPriority && x.noCopy) return 1;
+            if (!x.isPriority && !x.noCopy) return 2;
+            return 3;
+          };
+          const ra = rank(a), rb = rank(b);
+          if (ra !== rb) return ra - rb;
+          if (ra === 0) return (a.priorityAt || 0) - (b.priorityAt || 0);
+          if (ra === 1) return (a.noCopyAt || 0) - (b.noCopyAt || 0);
+          if (ra === 2) return (a.queueAt || 0) - (b.queueAt || 0);
+          return (a.noCopyAt || 0) - (b.noCopyAt || 0);
+        });
+      }
+
+      // Ingest live BrandMeister call from store subscription
+      let lastLiveKey = '';
+      store.subscribe((s) => {
+        const dot = document.getElementById('connDot');
+        dot.className = 'ncs-dot' + (s.connState === 'live' ? '' : s.connState === 'err' ? ' err' : ' warn');
+
+        if (!s.primaryHistory || !s.primaryHistory.length) return;
+        const latest = s.primaryHistory[0];
+        if (!latest || !latest.call) return;
+
+        const key = `${latest.call}|${latest.ts}|${latest.isLive ? 'L' : latest.dur}`;
+        if (key === lastLiveKey) return;
+        lastLiveKey = key;
+
+        const call = latest.call.toUpperCase();
+        const durSec = parseInt(String(latest.dur || '0').replace(/\D+/g, ''), 10) || 0;
+        const now = latest.ts || Date.now();
+
+        // Rule 3: Already confirmed -> keep in Confirmed, increment rekeyCount
+        const confHit = ncs.confirmed.find(x => x.call === call);
+        if (confHit) {
+          if (latest.isLive) {
+            confHit.rekeyCount = (confHit.rekeyCount || 0) + 1;
+            if (durSec > 0) confHit.lastDur = durSec;
+            saveNcs();
+            render();
+          }
+          return;
+        }
+
+        // Rule 2: Already in queue -> re-key pushes down queue (resets queueAt)
+        const qHit = ncs.queue.find(x => x.call === call);
+        if (qHit) {
+          if (latest.isLive) {
+            qHit.txCount = (qHit.txCount || 1) + 1;
+            qHit.lastHeard = now;
+            qHit.queueAt = now;
+            qHit.noCopy = false;
+          }
+          if (durSec > 0) qHit.lastDur = durSec;
+          if (!qHit.name && latest.name) qHit.name = latest.name;
+          saveNcs();
+          render();
+          return;
+        }
+
+        // New check-in
+        if (latest.isLive) {
+          const geo = svc.lookupGeo(call);
+          ncs.queue.push({
+            call,
+            name: latest.name || '',
+            iso: latest.iso || geo.iso || '',
+            dmrId: (s.active && s.active.cs === call ? s.active.id : '') || '',
+            txCount: 1,
+            lastHeard: now,
+            lastDur: durSec,
+            queueAt: now,
+            isPriority: false,
+            priorityAt: 0,
+            noCopy: false,
+            noCopyAt: 0,
+            note: ''
+          });
+          saveNcs();
+          render();
+        }
+      });
+
+      // Manual Check-in Form
+      document.getElementById('manualForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const call = document.getElementById('manCall').value.trim().toUpperCase();
+        if (!call) return;
+        const name = document.getElementById('manName').value.trim();
+        const note = document.getElementById('manNote').value.trim();
+        const isPrio = document.getElementById('manPrio').checked;
+        const now = Date.now();
+        const geo = svc.lookupGeo(call);
+
+        const existing = ncs.queue.find(x => x.call === call);
+        if (existing) {
+          existing.txCount += 1;
+          existing.lastHeard = now;
+          existing.queueAt = now;
+          if (name) existing.name = name;
+          if (note) existing.note = note;
+          if (isPrio && !existing.isPriority) {
+            existing.isPriority = true;
+            existing.priorityAt = now;
+          }
+        } else {
+          ncs.queue.push({
+            call,
+            name,
+            iso: geo.iso || '',
+            dmrId: '',
+            txCount: 1,
+            lastHeard: now,
+            lastDur: 0,
+            queueAt: now,
+            isPriority: isPrio,
+            priorityAt: isPrio ? now : 0,
+            noCopy: false,
+            noCopyAt: 0,
+            note
+          });
+        }
+        e.target.reset();
+        saveNcs();
+        render();
+      });
+
+      // Render lists
+      function flagHtml(iso) {
+        if (!iso) return `<span class="flag-img" style="display:inline-block;"></span>`;
+        return `<img class="flag-img" src="https://flagcdn.com/w40/${iso.toLowerCase()}.png" alt="${iso}" />`;
+      }
+
+      let activeLogCall = null;
+
+      function render() {
+        ncs.queue = sortQueue(ncs.queue);
+
+        const prioCount = ncs.queue.filter(x => x.isPriority).length;
+        const ncCount = ncs.queue.filter(x => x.noCopy).length;
+        document.getElementById('cntQueue').textContent = ncs.queue.length;
+        document.getElementById('cntPrio').textContent = prioCount;
+        document.getElementById('cntNoCopy').textContent = ncCount;
+        document.getElementById('cntConf').textContent = ncs.confirmed.length;
+        document.getElementById('pillQueue').textContent = ncs.queue.length;
+        document.getElementById('pillConf').textContent = ncs.confirmed.length;
+        document.getElementById('tabQueueCnt').textContent = ncs.queue.length;
+        document.getElementById('tabConfCnt').textContent = ncs.confirmed.length;
+
+        // Swap panels
+        const grid = document.getElementById('ncsGrid');
+        const pQ = document.getElementById('panelQueue');
+        const pC = document.getElementById('panelConfirmed');
+        const swapCol = grid.querySelector('.ncs-swap-col');
+        if (ncs.swapped) {
+          grid.classList.add('swapped');
+          grid.appendChild(pC);
+          grid.appendChild(swapCol);
+          grid.appendChild(pQ);
+        } else {
+          grid.classList.remove('swapped');
+          grid.appendChild(pQ);
+          grid.appendChild(swapCol);
+          grid.appendChild(pC);
+        }
+
+        // Queue list
+        const qList = document.getElementById('queueList');
+        if (!ncs.queue.length) {
+          qList.innerHTML = `<div class="ncs-empty">Waiting for check-ins on TG ${store.getSnapshot().primaryTg || '--'}...</div>`;
+        } else {
+          qList.innerHTML = ncs.queue.map((item, idx) => {
+            const isTop = idx === 0;
+            const cls = [
+              'q-row',
+              isTop ? 'top-active' : '',
+              item.isPriority ? 'prio' : '',
+              item.noCopy ? 'nocopy' : ''
+            ].filter(Boolean).join(' ');
+            const badge = item.noCopy
+              ? `<span class="ncs-pill red">NO COPY</span>`
+              : item.isPriority
+                ? `<span class="ncs-pill amber">PRIORITY</span>`
+                : isTop
+                  ? `<span class="ncs-pill">ON DECK</span>`
+                  : '';
+
+            const star = `<button class="star-btn ${item.isPriority ? 'on' : ''}" data-star="${item.call}" title="Toggle Priority">${item.isPriority ? '★' : '☆'}</button>`;
+            const topControls = isTop ? `
+              <div class="top-sub">
+                <div class="top-note">${item.note || 'Ready to log or mark No copy.'}</div>
+                <div class="top-btns">
+                  <button class="btn-green btn-sm" data-log="${item.call}">Log</button>
+                  <button class="btn-red btn-sm" data-nocopy="${item.call}">No copy</button>
+                </div>
+              </div>
+            ` : `<span class="row-note">${item.note || ''}</span>`;
+
+            return `
+              <div class="${cls}">
+                <span class="pos-num">${idx + 1}</span>
+                ${star}
+                ${flagHtml(item.iso)}
+                <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${item.call}</a>
+                <span class="row-name">${item.name || ''}</span>
+                ${badge}
+                <span class="row-meta">TX:${item.txCount}</span>
+                <span class="row-meta">${fmtUtcTime(item.lastHeard)}</span>
+                <span class="row-meta">${item.lastDur || 0}s</span>
+                ${topControls}
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Confirmed list (single-line rows)
+        const cList = document.getElementById('confirmedList');
+        if (!ncs.confirmed.length) {
+          cList.innerHTML = `<div class="ncs-empty">No confirmed stations logged yet.</div>`;
+        } else {
+          cList.innerHTML = ncs.confirmed.map((item, idx) => {
+            const rk = item.rekeyCount || 0;
+            const rkBadge = rk > 0
+              ? `<span class="ncs-pill ${rk >= 3 ? 'red' : rk >= 2 ? 'amber' : ''}">↺${rk}</span>`
+              : '';
+            return `
+              <div class="q-row">
+                <span class="pos-num">${idx + 1}</span>
+                ${flagHtml(item.iso)}
+                <a class="call-link" href="https://www.qrz.com/db/${encodeURIComponent(item.call)}" target="_blank" rel="noopener">${item.call}</a>
+                <span class="row-name">${item.name || ''}</span>
+                <span class="row-meta">${fmtUtcTime(item.confirmedAt)}</span>
+                <span class="row-meta">${item.lastDur || 0}s</span>
+                <span class="row-meta">RST:${item.rst || '59'}</span>
+                ${rkBadge}
+                <span class="row-note">${item.comments || ''}</span>
+                <button class="btn-sm" data-requeue="${item.call}">Re-queue</button>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      // Panel Swap
+      document.getElementById('btnSwap').addEventListener('click', () => {
+        ncs.swapped = !ncs.swapped;
+        saveNcs();
+        render();
+      });
+
+      // Mobile tabs
+      document.querySelectorAll('.ncs-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.ncs-tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          const target = tab.getAttribute('data-tab');
+          document.getElementById('panelQueue').classList.toggle('mobile-show', target === 'queue');
+          document.getElementById('panelConfirmed').classList.toggle('mobile-show', target === 'confirmed');
+        });
+      });
+
+      // Queue click delegation
+      document.getElementById('queueList').addEventListener('click', (e) => {
+        const starCall = e.target.getAttribute('data-star');
+        if (starCall) {
+          const item = ncs.queue.find(x => x.call === starCall);
+          if (item) {
+            item.isPriority = !item.isPriority;
+            item.priorityAt = item.isPriority ? Date.now() : 0;
+            saveNcs();
+            render();
+          }
+          return;
+        }
+        const ncCall = e.target.getAttribute('data-nocopy');
+        if (ncCall) {
+          const item = ncs.queue.find(x => x.call === ncCall);
+          if (item) {
+            item.noCopy = true;
+            item.noCopyAt = Date.now();
+            saveNcs();
+            render();
+          }
+          return;
+        }
+        const logCall = e.target.getAttribute('data-log');
+        if (logCall) {
+          openLogModal(logCall);
+        }
+      });
+
+      // Re-queue from Confirmed
+      document.getElementById('confirmedList').addEventListener('click', (e) => {
+        const rqCall = e.target.getAttribute('data-requeue');
+        if (!rqCall) return;
+        const idx = ncs.confirmed.findIndex(x => x.call === rqCall);
+        if (idx < 0) return;
+        const item = ncs.confirmed.splice(idx, 1)[0];
+        const now = Date.now();
+        ncs.queue.push({
+          call: item.call,
+          name: item.name,
+          iso: item.iso,
+          dmrId: item.dmrId || '',
+          txCount: item.txCount || 1,
+          lastHeard: now,
+          lastDur: item.lastDur || 0,
+          queueAt: now,
+          isPriority: false,
+          priorityAt: 0,
+          noCopy: false,
+          noCopyAt: 0,
+          note: item.comments || ''
+        });
+        saveNcs();
+        render();
+      });
+
+      // Log Modal
+      const modalLog = document.getElementById('modalLog');
+      function openLogModal(call) {
+        const item = ncs.queue.find(x => x.call === call);
+        if (!item) return;
+        activeLogCall = call;
+        document.getElementById('logCall').textContent = item.call;
+        document.getElementById('logName').textContent = item.name || '--';
+        document.getElementById('logTime').textContent = `${fmtUtcDate(item.lastHeard)} ${fmtUtcTime(item.lastHeard)} UTC`;
+        document.getElementById('logDur').textContent = `${item.lastDur || 0}s`;
+        document.getElementById('logRst').value = '59';
+        document.getElementById('logComments').value = item.note || '';
+        modalLog.classList.add('open');
+      }
+      function closeLog() {
+        modalLog.classList.remove('open');
+        activeLogCall = null;
+      }
+      document.getElementById('closeLogModal').onclick = closeLog;
+      document.getElementById('cancelLogModal').onclick = closeLog;
+      document.getElementById('confirmLogBtn').onclick = () => {
+        if (!activeLogCall) return;
+        const idx = ncs.queue.findIndex(x => x.call === activeLogCall);
+        if (idx >= 0) {
+          const item = ncs.queue.splice(idx, 1)[0];
+          ncs.confirmed.push({
+            call: item.call,
+            name: item.name,
+            iso: item.iso,
+            dmrId: item.dmrId || '',
+            txCount: item.txCount || 1,
+            rekeyCount: 0,
+            confirmedAt: Date.now(),
+            lastDur: item.lastDur || 0,
+            rst: document.getElementById('logRst').value || '59',
+            comments: document.getElementById('logComments').value.trim()
+          });
+          saveNcs();
+          render();
+        }
+        closeLog();
+      };
+
+      // Export Modal (CSV / ADIF)
+      const modalExport = document.getElementById('modalExport');
+      document.getElementById('btnOpenExport').onclick = () => modalExport.classList.add('open');
+      document.getElementById('closeExportModal').onclick = () => modalExport.classList.remove('open');
+      document.getElementById('cancelExportModal').onclick = () => modalExport.classList.remove('open');
+
+      function downloadFile(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+
+      document.getElementById('doExportBtn').onclick = () => {
+        const fmt = document.querySelector('input[name="expFmt"]:checked').value;
+        const dateTag = fmtUtcDate(Date.now());
+        if (fmt === 'csv') {
+          const header = 'Pos,Date_UTC,Time_UTC,Callsign,Name,RST,Duration_Sec,TX_Count,Rekey_Count,Comments\n';
+          const rows = ncs.confirmed.map((r, i) => {
+            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            return [
+              i + 1,
+              fmtUtcDate(r.confirmedAt),
+              fmtUtcTime(r.confirmedAt),
+              r.call,
+              r.name || '',
+              r.rst || '59',
+              r.lastDur || 0,
+              r.txCount || 1,
+              r.rekeyCount || 0,
+              r.comments || ''
+            ].map(esc).join(',');
+          }).join('\n');
+          downloadFile(`talkmap-ncs-${dateTag}.csv`, header + rows, 'text/csv');
+        } else {
+          const field = (name, val) => {
+            const s = String(val ?? '');
+            return `<${name}:${s.length}>${s} `;
+          };
+          let out = `TalkMap NCS ADIF Export\n<EOH>\n`;
+          ncs.confirmed.forEach(r => {
+            const d = fmtUtcDate(r.confirmedAt).replace(/-/g, '');
+            const t = fmtUtcTime(r.confirmedAt).replace(/:/g, '');
+            out += field('CALL', r.call)
+              + field('QSO_DATE', d)
+              + field('TIME_ON', t)
+              + field('MODE', 'DMR')
+              + field('RST_RCVD', r.rst || '59')
+              + field('RST_SENT', '59')
+              + (r.name ? field('NAME', r.name) : '')
+              + (r.comments ? field('COMMENT', r.comments) : '')
+              + `<EOR>\n`;
+          });
+          downloadFile(`talkmap-ncs-${dateTag}.adi`, out, 'text/plain');
+        }
+        modalExport.classList.remove('open');
+      };
+
+      // Clear Modal with Confirmation Checkbox
+      const modalClear = document.getElementById('modalClear');
+      const chkClear = document.getElementById('chkConfirmClear');
+      const doClearBtn = document.getElementById('doClearBtn');
+      document.getElementById('btnOpenClear').onclick = () => {
+        chkClear.checked = false;
+        doClearBtn.disabled = true;
+        modalClear.classList.add('open');
+      };
+      chkClear.addEventListener('change', () => { doClearBtn.disabled = !chkClear.checked; });
+      const closeClear = () => modalClear.classList.remove('open');
+      document.getElementById('closeClearModal').onclick = closeClear;
+      document.getElementById('cancelClearModal').onclick = closeClear;
+      doClearBtn.onclick = () => {
+        if (!chkClear.checked) return;
+        ncs.confirmed = [];
+        saveNcs();
+        render();
+        closeClear();
+      };
+
+      // Initial render & connect BrandMeister feed
+      render();
+      svc.connectHose(svc.DEFAULT_CONFIG, store);
+    })();
+  </script>
+</body>
+</html>
