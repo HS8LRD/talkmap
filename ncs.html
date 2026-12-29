@@ -93,6 +93,10 @@
       border-radius: 6px;
       text-align: center;
       white-space: nowrap;
+      cursor: pointer;
+    }
+    .ncs-center-call:hover {
+      border-color: var(--ncs-accent);
     }
     .ncs-right-bar {
       display: flex;
@@ -386,11 +390,11 @@
     .top-note { color: var(--ncs-muted); font-size: 12px; flex: 1; }
     .top-btns { display: flex; gap: 6px; flex-shrink: 0; }
 
-    /* Modal */
+    /* Modal (lighter backdrop so main window is only slightly darkened) */
     .ncs-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(5, 9, 14, 0.78);
+      background: rgba(5, 9, 14, 0.40);
       display: none;
       align-items: center;
       justify-content: center;
@@ -426,6 +430,7 @@
       grid-template-columns: 110px 1fr;
       gap: 6px;
       font-size: 12px;
+      align-items: center;
     }
     .ncs-kv span:first-child { color: var(--ncs-muted); }
     .ncs-modal-ftr {
@@ -480,7 +485,7 @@
         <button class="btn-sm" id="btnSwap" title="Swap Check-ins & Confirmed Panels">⇄ Swap Panels</button>
       </div>
 
-      <div class="ncs-center-call" id="ncsCallBadge">A65IV • NET CONTROL</div>
+      <div class="ncs-center-call" id="ncsCallBadge" title="Click to configure Net Control settings">A65IV • NET CONTROL</div>
 
       <div class="ncs-right-bar">
         <div class="ncs-wx" id="localWx">🌡️ --°C</div>
@@ -564,8 +569,13 @@
       </div>
       <div class="ncs-modal-body">
         <div class="ncs-kv">
-          <span>Callsign</span><strong id="logCall" style="font-family:monospace;">--</strong>
+          <span>Callsign</span>
+          <span style="display:flex;align-items:center;gap:6px;">
+            <span id="logFlag"></span>
+            <strong id="logCall" style="font-family:monospace;">--</strong>
+          </span>
           <span>Name</span><span id="logName">--</span>
+          <span>Address</span><span id="logAddr">--</span>
           <span>Date / Time</span><span id="logTime">--</span>
           <span>Last Duration</span><span id="logDur">0s</span>
         </div>
@@ -630,6 +640,38 @@
     </div>
   </div>
 
+  <!-- Net Control Settings Modal -->
+  <div class="ncs-backdrop" id="modalNcsCfg">
+    <div class="ncs-modal">
+      <div class="ncs-modal-hdr">
+        <span>Net Control Settings</span>
+        <button class="btn-sm" id="closeNcsCfg">✕</button>
+      </div>
+      <div class="ncs-modal-body">
+        <label>
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">NCS Callsign</span>
+          <input type="text" id="cfgCall" style="width:100%;" placeholder="A65IV" />
+        </label>
+        <label>
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">QTH Locator (Maidenhead)</span>
+          <input type="text" id="cfgGrid" style="width:100%;" placeholder="LL75NB" />
+        </label>
+        <label>
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Frequency (MHz)</span>
+          <input type="text" id="cfgFreq" style="width:100%;" placeholder="e.g. 434.500" />
+        </label>
+        <label>
+          <span style="color:var(--ncs-muted);display:block;margin-bottom:4px;">Net Event Info (pre-fills ADIF COMMENT)</span>
+          <input type="text" id="cfgEvent" style="width:100%;" placeholder="e.g. WW91 Weekend Net" />
+        </label>
+      </div>
+      <div class="ncs-modal-ftr">
+        <button id="cancelNcsCfg">Cancel</button>
+        <button class="btn-green" id="saveNcsCfg">Save</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <script src="services.js?v=v2"></script>
   <script>
@@ -648,6 +690,7 @@
 
       const defaultNcs = {
         netName: 'Net Session',
+        freq: '',
         running: false,
         startedAt: null,
         swapped: false,
@@ -696,16 +739,21 @@
 
       function updateHeaderMeta() {
         const s = store.getSnapshot();
-        document.getElementById('netMetaLabel').textContent = `TG ${s.primaryTg || '--'}`;
+        const ev = ncs.netName ? `${ncs.netName} • ` : '';
+        document.getElementById('netMetaLabel').textContent = `${ev}TG ${s.primaryTg || '--'}`;
       }
       updateHeaderMeta();
 
       // Local weather widget next to UTC clock
-      if (baseSnap.homeCoord) {
-        svc.resolveWeather(baseSnap.homeCoord.lat, baseSnap.homeCoord.lon, (wx) => {
-          document.getElementById('localWx').textContent = `${wx.icon} ${wx.tempC}°C • ${wx.windKmh} km/h`;
-        });
+      function refreshLocalWeather() {
+        const s = store.getSnapshot();
+        if (s.homeCoord) {
+          svc.resolveWeather(s.homeCoord.lat, s.homeCoord.lon, (wx) => {
+            document.getElementById('localWx').textContent = `${wx.icon} ${wx.tempC}°C • ${wx.windKmh} km/h`;
+          });
+        }
       }
+      refreshLocalWeather();
 
       // UTC clock & session timer
       function fmtUtcTime(ts) {
@@ -749,8 +797,9 @@
       });
 
       // Sort order:
-      // 1. Active #1 priority waiting (keeps the next station on deck at #1)
+      // 1. Active #1 priority waiting
       // 2. Priority + NO COPY (slot #2, #3... ordered by noCopyAt)
+      //    -> Promoted automatically to #1 when the previous #1 is confirmed!
       // 3. Remaining Priority waiting (oldest priorityAt first)
       // 4. Normal waiting (FIFO by queueAt)
       // 5. Normal + NO COPY (pinned at very bottom)
@@ -855,6 +904,7 @@
           ncs.queue.push({
             call,
             name: latest.name || '',
+            city: '',
             iso: latest.iso || geo.iso || '',
             dmrId: (s.active && s.active.cs === call ? s.active.id : '') || '',
             txCount: 1,
@@ -899,6 +949,7 @@
           ncs.queue.push({
             call,
             name,
+            city: '',
             iso: geo.iso || '',
             dmrId: '',
             txCount: 1,
@@ -1095,6 +1146,7 @@
         ncs.queue.push({
           call: item.call,
           name: item.name,
+          city: item.city || '',
           iso: item.iso,
           dmrId: item.dmrId || '',
           txCount: item.txCount || 1,
@@ -1111,19 +1163,29 @@
         render();
       });
 
-      // Log Modal
+      // Log Modal (with Flag & Address)
       const modalLog = document.getElementById('modalLog');
       function openLogModal(call) {
         const item = ncs.queue.find(x => x.call === call);
         if (!item) return;
         activeLogCall = call;
+        const geo = svc.lookupGeo(item.call);
+        document.getElementById('logFlag').innerHTML = flagHtml(item.iso || geo.iso);
         document.getElementById('logCall').textContent = item.call;
         document.getElementById('logName').textContent = item.name || '--';
+        document.getElementById('logAddr').textContent = item.city || geo.country || '--';
         document.getElementById('logTime').textContent = `${fmtUtcDate(item.lastHeard)} ${fmtUtcTime(item.lastHeard)} UTC`;
         document.getElementById('logDur').textContent = `${item.lastDur || 0}s`;
         document.getElementById('logRst').value = '59';
         document.getElementById('logComments').value = item.note || '';
         modalLog.classList.add('open');
+
+        svc.resolveCallsignGeo(item.call, (exact) => {
+          if (activeLogCall === call && exact && exact.city) {
+            item.city = exact.city;
+            document.getElementById('logAddr').textContent = exact.city;
+          }
+        });
       }
       function closeLog() {
         modalLog.classList.remove('open');
@@ -1139,6 +1201,7 @@
           ncs.confirmed.push({
             call: item.call,
             name: item.name,
+            city: item.city || '',
             iso: item.iso,
             dmrId: item.dmrId || '',
             txCount: item.txCount || 1,
@@ -1148,13 +1211,29 @@
             rst: document.getElementById('logRst').value || '59',
             comments: document.getElementById('logComments').value.trim()
           });
+
+          // If confirming position #1 and a priority NO COPY station is waiting at #2,
+          // promote the oldest priority NO COPY station straight into #1!
+          if (idx === 0) {
+            const nextPrioNc = ncs.queue
+              .filter(x => x.isPriority && x.noCopy)
+              .sort((a, b) => (a.noCopyAt || 0) - (b.noCopyAt || 0))[0];
+            if (nextPrioNc) {
+              nextPrioNc.noCopy = false;
+              const minPrioAt = ncs.queue
+                .filter(x => x.isPriority && !x.noCopy)
+                .reduce((min, x) => Math.min(min, x.priorityAt || Date.now()), Date.now());
+              nextPrioNc.priorityAt = minPrioAt - 1;
+            }
+          }
+
           saveNcs();
           render();
         }
         closeLog();
       };
 
-      // Export Modal (CSV / ADIF)
+      // Export Modal (CSV / ADIF with station callsign, QTH, freq, and net event comment)
       const modalExport = document.getElementById('modalExport');
       document.getElementById('btnOpenExport').onclick = () => modalExport.classList.add('open');
       document.getElementById('closeExportModal').onclick = () => modalExport.classList.remove('open');
@@ -1194,22 +1273,33 @@
           }).join('\n');
           downloadFile(`talkmap-ncs-${dateTag}.csv`, header + rows, 'text/csv');
         } else {
+          const s = store.getSnapshot();
           const field = (name, val) => {
-            const s = String(val ?? '');
-            return `<${name}:${s.length}>${s} `;
+            const str = String(val ?? '');
+            return `<${name}:${str.length}>${str} `;
           };
+          const stationCall = s.myCallsign || myCall;
+          const myGrid = s.homeGrid || '';
+          const freqVal = ncs.freq || '';
+          const netEvent = ncs.netName || '';
+
           let out = `TalkMap NCS ADIF Export\n<EOH>\n`;
           ncs.confirmed.forEach(r => {
             const d = fmtUtcDate(r.confirmedAt).replace(/-/g, '');
             const t = fmtUtcTime(r.confirmedAt).replace(/:/g, '');
+            const commentParts = [netEvent, r.comments].filter(Boolean).join(' - ');
             out += field('CALL', r.call)
               + field('QSO_DATE', d)
               + field('TIME_ON', t)
               + field('MODE', 'DMR')
+              + (freqVal ? field('FREQ', freqVal) : '')
               + field('RST_RCVD', r.rst || '59')
               + field('RST_SENT', '59')
+              + field('STATION_CALLSIGN', stationCall)
+              + field('OPERATOR', stationCall)
+              + (myGrid ? field('MY_GRIDSQUARE', myGrid) : '')
               + (r.name ? field('NAME', r.name) : '')
-              + (r.comments ? field('COMMENT', r.comments) : '')
+              + (commentParts ? field('COMMENT', commentParts) : '')
               + `<EOR>\n`;
           });
           downloadFile(`talkmap-ncs-${dateTag}.adi`, out, 'text/plain');
@@ -1236,6 +1326,36 @@
         saveNcs();
         render();
         closeClear();
+      };
+
+      // Net Control Settings Modal
+      const modalNcsCfg = document.getElementById('modalNcsCfg');
+      document.getElementById('ncsCallBadge').onclick = () => {
+        const s = store.getSnapshot();
+        document.getElementById('cfgCall').value = s.myCallsign || myCall;
+        document.getElementById('cfgGrid').value = s.homeGrid || '';
+        document.getElementById('cfgFreq').value = ncs.freq || '';
+        document.getElementById('cfgEvent').value = ncs.netName || '';
+        modalNcsCfg.classList.add('open');
+      };
+      const closeNcsCfg = () => modalNcsCfg.classList.remove('open');
+      document.getElementById('closeNcsCfg').onclick = closeNcsCfg;
+      document.getElementById('cancelNcsCfg').onclick = closeNcsCfg;
+      document.getElementById('saveNcsCfg').onclick = () => {
+        const nextCall = document.getElementById('cfgCall').value.trim().toUpperCase();
+        const nextGrid = document.getElementById('cfgGrid').value.trim().toUpperCase();
+        if (nextCall) {
+          store.setMyCallsign(nextCall);
+          document.getElementById('ncsCallBadge').textContent = `${nextCall} • NET CONTROL`;
+        }
+        if (nextGrid && store.setHomeGrid(nextGrid)) {
+          refreshLocalWeather();
+        }
+        ncs.freq = document.getElementById('cfgFreq').value.trim();
+        ncs.netName = document.getElementById('cfgEvent').value.trim();
+        saveNcs();
+        updateHeaderMeta();
+        closeNcsCfg();
       };
 
       // Initial render & connect BrandMeister feed
