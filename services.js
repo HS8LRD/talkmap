@@ -222,6 +222,9 @@
     'FO': [-17.5, -149.6, 'pf', 'French Polynesia'],
 
     // --- United Kingdom & Ireland ---
+     '2J': [49.2, -2.1, 'je', 'Jersey'],
+     '2D': [54.2, -4.5, 'im', 'Isle of Man'],
+    '2U': [49.5, -2.6, 'gg', 'Guernsey'],
     'G':  [51.5, -0.1, 'gb', 'United Kingdom'],
     'M':  [52.5, -1.9, 'gb', 'United Kingdom'],
     '2E': [51.5, -0.1, 'gb', 'United Kingdom'],
