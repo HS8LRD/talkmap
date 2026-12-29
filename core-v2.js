@@ -77,6 +77,12 @@
     }
 
     const store = createStore(cfg);
+    const queryTheme = String(params.get('theme') || '').trim().toLowerCase();
+    if (queryTheme && Array.isArray(cfg.themes) && cfg.themes.includes(queryTheme)) {
+      store.setTheme(queryTheme, hostEl);
+    } else {
+      hostEl.setAttribute('data-theme', store.getSnapshot().theme);
+    }
     hostEl.setAttribute('data-theme', store.getSnapshot().theme);
 
     let api = null;
